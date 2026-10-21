@@ -4,7 +4,7 @@ Starting points for research projects, posters, and presentations.
 
 | Template | Path | Use it for |
 |----------|------|------------|
-| Data science projects | [`data-science/`](data-science/) | Python, R, or Python+R projects with an optional Quarto site, created with `./create` |
+| Data science projects | [`data-science/`](data-science/) | Kedro, Python, R, or Python+R projects with an optional Quarto site, created with `./create` |
 | Poster (portrait) | [`latex/poster-uvm-portrait/`](latex/poster-uvm-portrait/) | A0 portrait `tikzposter` with UVM colors |
 | Poster (landscape) | [`latex/poster-uvm-landscape/`](latex/poster-uvm-landscape/) | A0 `tikzposter` with UVM colors, with one file per section |
 | Presentation | [`latex/beamer-uvm/`](latex/beamer-uvm/) | Beamer (metropolis) slides with UVM colors |
@@ -12,7 +12,7 @@ Starting points for research projects, posters, and presentations.
 ## Data science projects
 
 ```bash
-data-science/create my-project --lang python   # or r, python-r
+data-science/create my-project --lang python   # Kedro by default; --no-kedro, or --lang r / python-r
 ```
 
 For options and configuration, see [`data-science/README.md`](data-science/README.md).

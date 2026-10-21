@@ -18,7 +18,8 @@ dev = [
     "pre-commit",
     "detect-secrets",
     "nbstripout",
-    "ipython"
+    "ipykernel",
+    "marimo",
 ]
 
 [tool.hatch.build.targets.wheel]

@@ -38,6 +38,9 @@ website:
         text: Papers
       - href: abstracts/index.qmd
         text: Abstracts
+      # Kedro projects: `create` uncomments the Pipeline page (quarto/pipeline/).
+      # - href: pipeline/index.qmd
+      #   text: Pipeline
     right:
       - icon: github
         href: project_github_url

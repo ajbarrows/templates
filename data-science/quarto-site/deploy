@@ -14,7 +14,7 @@ SITE_DIR="$SCRIPT_DIR/_site"
 CONF="$SCRIPT_DIR/_deploy.conf"
 MAX_FILE_MB=50
 
-# Extensions that must never be published (mirrors .claudeignore).
+# Data-file extensions that must never be published.
 BLOCKED_EXT="csv|tsv|parquet|feather|arrow|h5|hdf5|nc|nc4|npy|npz|mat|rda|rds|RData|pkl|pickle|xlsx|xls|db|sqlite|sqlite3|zip|gz|tar|ipynb|env|Renviron"
 
 usage() {
@@ -66,8 +66,12 @@ fi
 # ── Safety check ──────────────────────────────────────────────────────
 problems=$(
     cd "$SITE_DIR"
-    find -L . -type f | grep -E "\.($BLOCKED_EXT)$|/(collab|converted)/" || true
+    find -L . -type f | grep -E "\.($BLOCKED_EXT)$|/(collab|converted|__marimo__)/" || true
     find -L . -type f -size +"${MAX_FILE_MB}M" || true
+    # marimo HTML exports embed cell outputs
+    find -L . -type f -name '*.html' -exec grep -l '<marimo-code' {} + || true
+    # Kedro-Viz exports built with --include-previews embed rows of data
+    find -L . -type f -path '*/api/nodes/*' -exec grep -lE '"preview": *\{' {} + || true
 )
 if [[ -n "$problems" ]]; then
     echo "Error: _site/ contains files that should not be published:" >&2

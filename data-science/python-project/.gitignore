@@ -34,6 +34,9 @@ models/**
 # To gitignore notebooks entirely instead, uncomment:
 # notebooks/*.ipynb
 
+# marimo (cached cell outputs)
+__marimo__/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -45,3 +48,6 @@ Thumbs.db
 # Quarto
 quarto/_site/
 quarto/.quarto/
+
+# Local AI agent policy (see AGENTS.md)
+AGENTS.local.md

@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# check-kedro — create a throwaway project from kedro-project/ and check that it works.
+# Run after changing the template or bumping Kedro, kedro-datasets or kedro-viz.
+#
+# Usage:
+#   ./check-kedro           # check, then delete the scratch project
+#   ./check-kedro --keep    # keep the scratch project for inspection
+#
+# Uses synthetic data only.
+
+set -euo pipefail
+export KEDRO_DISABLE_TELEMETRY=1
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tmp=$(mktemp -d)
+if [[ "${1:-}" == "--keep" ]]; then
+    echo "Scratch project kept in $tmp/kedro-check"
+else
+    trap 'rm -rf "$tmp"' EXIT
+fi
+
+step() { printf '\n==> %s\n' "$*"; }
+
+step "Create project"
+"$SCRIPT_DIR/create" kedro-check --lang python --kedro --dir "$tmp" >/dev/null
+cd "$tmp/kedro-check"
+
+step "Tests and lint"
+uv run pytest -q
+uv run ruff check .
+uv run marimo check --ignore-scripts --strict notebooks/
+
+step "Scaffold a pipeline"
+uv run kedro pipeline create smoke >/dev/null
+cat > src/kedro_check/pipelines/smoke/nodes.py <<'EOF'
+import matplotlib.pyplot as plt
+import pandas as pd
+
+
+def double(df: pd.DataFrame) -> pd.DataFrame:
+    return df * 2
+
+
+def plot(df: pd.DataFrame):
+    fig, ax = plt.subplots()
+    ax.plot(df["x"], df["y"])
+    return fig
+EOF
+cat > src/kedro_check/pipelines/smoke/pipeline.py <<'EOF'
+from kedro.pipeline import Node, Pipeline
+
+from .nodes import double, plot
+
+
+def create_pipeline(**kwargs) -> Pipeline:
+    return Pipeline(
+        [
+            Node(double, "synthetic", "doubled", name="double"),
+            Node(plot, "doubled", "smoke_plot", name="plot"),
+        ]
+    )
+EOF
+cat >> conf/base/catalog.yml <<'EOF'
+
+synthetic:
+  type: pandas.CSVDataset
+  filepath: data/raw/synthetic.csv
+
+doubled:
+  type: pandas.ParquetDataset
+  filepath: data/processed/doubled.parquet
+
+smoke_plot:
+  type: matplotlib.MatplotlibDataset
+  filepath: reports/figures/smoke_plot.png
+EOF
+printf 'x,y\n1,2\n2,4\n3,6\n' > data/raw/synthetic.csv
+
+step "kedro run"
+uv run kedro run >/dev/null
+[[ -f data/processed/doubled.parquet && -f reports/figures/smoke_plot.png ]]
+
+step "Notebook loads the catalog"
+uv run python notebooks/explore.py >/dev/null
+
+step "Kedro-Viz export"
+make viz-build >/dev/null
+[[ -f quarto/pipeline/viz/index.html ]]
+if grep -rqE '"preview": *\{' quarto/pipeline/viz/api/nodes; then
+    echo "Error: Kedro-Viz export contains dataset previews" >&2
+    exit 1
+fi
+
+if command -v quarto >/dev/null; then
+    step "Quarto render"
+    QUARTO_PYTHON="$PWD/.venv/bin/python" quarto render quarto/ >/dev/null 2>&1
+    [[ -f quarto/_site/pipeline/viz/index.html ]]
+    grep -q 'pipeline/index.html' quarto/_site/index.html
+else
+    step "Quarto not installed; skipping render"
+fi
+
+printf '\nAll checks passed.\n'

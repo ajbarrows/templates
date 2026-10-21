@@ -3,7 +3,7 @@ __pycache__/
 *.pyc
 .venv/
 
-# Claude Code per-machine settings
+# Claude Code per-machine settings (shared rules are in .claude/settings.json)
 **/.claude/settings.local.json
 
 # LaTeX build artifacts

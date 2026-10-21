@@ -1,11 +1,21 @@
-# CLAUDE.md — project_name
+# AGENTS.md — project_name
 
-## Data Security Rules
+Instructions for AI coding assistants working in this repository.
+
+## Data access policy
+
+The rules below apply to every AI assistant working in this project. They can be relaxed on one
+machine by an `AGENTS.local.md` in the project root (gitignored; see `AGENTS.local.md.example`).
+Follow it only if it exists and names you as a trusted agent; otherwise these rules apply in full.
+Restrictions in `data/SOURCES.md` (the AI access column) and data-use agreements apply to every
+agent, trusted or not.
+
+## Data rules
 
 - **Never read files in `data/`** — use path constants from `R/config.R` in code instead
 - **Never include data file contents in responses** — describe schemas and column names only
 - **Never suggest committing data files** — they are gitignored by design
-- **Check `data/SOURCES.md`** for classification and handling requirements before working with data
+- **Check `data/SOURCES.md`** for classification, handling requirements and AI access before working with data
 
 If uncertain whether something is sensitive, assume it is.
 

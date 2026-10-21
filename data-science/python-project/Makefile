@@ -21,28 +21,39 @@ clean:
 	find . -type d -name "*.egg-info" -exec rm -rf {} +
 	rm -rf dist build
 
-## Set up Python interpreter environment
+KERNEL := $(notdir $(CURDIR))
+
+## create_environment : uv sync and register the Jupyter kernel
 .PHONY: create_environment
 create_environment:
 	uv sync --all-groups
-	uv run python -m ipykernel install --user --name {project_name} --display-name "{project_name}"
+	uv run python -m ipykernel install --user --name $(KERNEL) --display-name "$(KERNEL)"
 	@echo ">>> uv environment created. Run commands with:\nuv run python ..."
 
-## Register the uv venv as a Jupyter kernel for Quarto
+## register_kernel : register the uv venv as a Jupyter kernel (for Jupyter and Quarto)
 .PHONY: register_kernel
 register_kernel:
-	uv run python -m ipykernel install --user --name {project_name} --display-name "{project_name}"
+	uv run python -m ipykernel install --user --name $(KERNEL) --display-name "$(KERNEL)"
 
-## Render the Quarto website using the uv venv
+## nb          : open marimo notebooks in notebooks/
+.PHONY: nb
+nb:
+	uv run marimo edit notebooks/
+
+## nb-check    : lint marimo notebooks
+.PHONY: nb-check
+nb-check:
+	uv run marimo check --ignore-scripts notebooks/
+
+## render      : render the Quarto website using the uv venv
 .PHONY: render
 render:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto render quarto/
+	QUARTO_PYTHON=$(CURDIR)/.venv/bin/python quarto render quarto/
 
-## Preview the Quarto website using the uv venv
+## preview     : preview the Quarto website using the uv venv
 .PHONY: preview
 preview:
-	QUARTO_PYTHON=$(shell pwd)/.venv/bin/python quarto preview quarto/
-
+	QUARTO_PYTHON=$(CURDIR)/.venv/bin/python quarto preview quarto/
 
 
 ## deploy      : render the Quarto site and publish it to the server

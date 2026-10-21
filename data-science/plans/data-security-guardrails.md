@@ -1,5 +1,7 @@
 # Plan: Data Security Guardrails for Project Templates
 
+> **Superseded in part (2026-10-21):** projects no longer ship `CLAUDE.md` or `.claudeignore`. `.claudeignore` has no effect in Claude Code. Each project now commits a tool-neutral `AGENTS.md` (with an `AGENTS.local.md` override for trusted local agents), and Claude Code's enforcement lives in a local, uncommitted `.claude/settings.local.json` written by `create`. See `data-science/CLAUDE.md` → "AI Assistant Files".
+
 ## Context
 
 Tony supplies central data repositories at his organization and can't directly mandate how others handle data. LLMs (Claude Code, ChatGPT, Copilot) create a new exposure vector: users who open a project in an AI-assisted editor may unknowingly let the tool read raw data files, or paste data into a chat. His primary lever for influence is these project templates — every project bootstrapped here inherits whatever guardrails are built in.

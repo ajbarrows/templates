@@ -1,12 +1,23 @@
-# CLAUDE.md — project_name
+# AGENTS.md — project_name
 
-## Data Security Rules
+Instructions for AI coding assistants working in this repository.
+
+## Data access policy
+
+The rules below apply to every AI assistant working in this project. They can be relaxed on one
+machine by an `AGENTS.local.md` in the project root (gitignored; see `AGENTS.local.md.example`).
+Follow it only if it exists and names you as a trusted agent; otherwise these rules apply in full.
+Restrictions in `data/SOURCES.md` (the AI access column) and data-use agreements apply to every
+agent, trusted or not.
+
+## Data rules
 
 - **Never read files in `data/`** — use path constants from `project_name/config.py` or `R/config.R`
 - **Never include data file contents in responses** — describe schemas and column names only
 - **Never suggest committing data files** — they are gitignored by design
-- **Treat `notebooks/` as potentially sensitive** — outputs may contain raw data
-- **Check `data/SOURCES.md`** for classification and handling requirements before working with data
+- **Jupyter notebooks (`notebooks/*.ipynb`) are potentially sensitive** — outputs may contain raw data. marimo notebooks (`notebooks/*.py`) hold no outputs and can be read; their cached outputs in `__marimo__/` cannot
+- **Never run notebooks** — their output can include data. `make nb-check` is fine
+- **Check `data/SOURCES.md`** for classification, handling requirements and AI access before working with data
 
 If uncertain whether something is sensitive, assume it is.
 
@@ -24,7 +35,7 @@ project_name/
 │   ├── interim/         <- Intermediate transformations
 │   ├── processed/       <- Final analysis-ready data
 │   └── external/        <- Third-party reference data
-├── notebooks/           <- Jupyter notebooks (outputs stripped on commit)
+├── notebooks/           <- marimo (.py) and Jupyter (.ipynb, outputs stripped on commit)
 ├── models/              <- Trained models (gitignored)
 └── reports/figures/     <- Generated figures
 ```
@@ -35,6 +46,7 @@ project_name/
 make format     # ruff format + ruff check --fix
 make lint       # ruff check
 make test       # pytest
+make nb-check   # marimo check
 make r-restore  # renv::restore()
 make clean      # remove caches
 ```

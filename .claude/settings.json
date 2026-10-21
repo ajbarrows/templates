@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.Renviron)",
+      "Read(*.csv)",
+      "Read(*.tsv)",
+      "Read(*.parquet)",
+      "Read(*.feather)",
+      "Read(*.arrow)",
+      "Read(*.h5)",
+      "Read(*.hdf5)",
+      "Read(*.nc)",
+      "Read(*.nc4)",
+      "Read(*.npy)",
+      "Read(*.npz)",
+      "Read(*.mat)",
+      "Read(*.rda)",
+      "Read(*.rds)",
+      "Read(*.RData)",
+      "Read(*.pkl)",
+      "Read(*.pickle)",
+      "Read(*.xlsx)",
+      "Read(*.xls)",
+      "Read(*.db)",
+      "Read(*.sqlite)",
+      "Read(*.sqlite3)",
+      "Read(*.zip)",
+      "Read(*.gz)",
+      "Read(*.tar)"
+    ]
+  }
+}

@@ -2,9 +2,13 @@
 
 ## Classification
 
-| Dataset | Source | Classification | License / DUA | Contains PII? | Notes |
-|---------|--------|----------------|---------------|---------------|-------|
-| | | | | | |
+| Dataset | Source | Classification | License / DUA | Contains PII? | AI access | Notes |
+|---------|--------|----------------|---------------|---------------|-----------|-------|
+| | | | | | | |
+
+**AI access** — which AI tools may process the dataset, as allowed by its classification and agreement:
+`none` (no AI tool may read it), `local` (only agents trusted in `AGENTS.local.md`, running locally),
+or `any`.
 
 ### Classification levels
 
@@ -31,8 +35,9 @@ Describe how to obtain each dataset, including links, credential requirements,
 and any required data use agreements. This file is committed to git — do not
 paste data here.
 
-## LLM Tool Use
+## AI Tool Use
 
-Claude Code (via `.claudeignore`) does not read files in `data/`. If an LLM
-asks to read a data file, describe the schema manually instead. For
-LLM-assisted analysis, use synthetic or anonymized data only.
+`AGENTS.md` tells AI assistants not to read `data/`; if one asks to read a data
+file, describe the schema instead. An `AGENTS.local.md` can trust specific local
+agents on one machine, but never beyond the AI access recorded above. For
+analysis with tools that aren't trusted, use synthetic or anonymized data only.

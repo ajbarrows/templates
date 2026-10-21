@@ -62,3 +62,6 @@ data/**
 # Quarto
 quarto/_site/
 quarto/.quarto/
+
+# Local AI agent policy (see AGENTS.md)
+AGENTS.local.md

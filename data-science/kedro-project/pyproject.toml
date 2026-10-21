@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "project_name"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "kedro~=1.7.0",
+    "kedro-datasets[pandas-csvdataset,pandas-parquetdataset,matplotlib-matplotlibdataset]~=9.6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "pre-commit",
+    "detect-secrets",
+    "nbstripout",
+    "ipykernel",
+    "marimo",
+    "kedro-viz~=12.5",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/project_name"]
+
+# Read by the kedro CLI. Keep in step with `kedro new` when upgrading Kedro (see README).
+[tool.kedro]
+package_name = "project_name"
+project_name = "project_name"
+kedro_init_version = "1.7.0"
+tools = "['Testing', 'Data Structure']"
+example_pipeline = "False"
+source_dir = "src"
+
+[tool.ruff]
+line-length = 99
+target-version = "py311"
+# Kedro-owned files, kept as `kedro new` generates them so upgrades diff cleanly.
+extend-exclude = [
+    "src/*/__init__.py",
+    "src/*/__main__.py",
+    "src/*/pipeline_registry.py",
+    "src/*/settings.py",
+    "tests/test_run.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["project_name"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

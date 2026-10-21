@@ -2,7 +2,7 @@
 """Unified project creation script for PhD research projects.
 
 Usage:
-    ./create <name> --lang <python|r|python-r> [--dir <path>] [--no-quarto]
+    ./create <name> --lang <python|r|python-r> [--dir <path>] [--no-quarto] [--[no-]kedro]
 """
 
 import argparse
@@ -85,8 +85,9 @@ def create_python_project(target_dir, project_name, config):
         if "project_name" in content:
             test_file.write_text(content.replace("project_name", module_name))
 
-    # Substitute project_name in CLAUDE.md and data/SOURCES.md
-    for md_path in [target_dir / "CLAUDE.md", target_dir / "data" / "SOURCES.md"]:
+    # Substitute project_name in AGENTS.md, data/SOURCES.md and the starter notebooks
+    md_paths = [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]
+    for md_path in [*md_paths, *(target_dir / "notebooks").glob("*.py")]:
         if md_path.exists():
             md_path.write_text(md_path.read_text().replace("project_name", module_name))
 
@@ -104,6 +105,47 @@ def create_python_project(target_dir, project_name, config):
     print(f"\nPython project '{project_name}' created!")
     print(f"  Module: {module_name}/")
     print(f"  Activate: source {target_dir}/.venv/bin/activate")
+
+
+def create_kedro_project(target_dir, project_name, config):
+    """Create a Kedro project from the template."""
+    template_dir = SCRIPT_DIR / "kedro-project"
+    if not template_dir.exists():
+        print(f"Error: Kedro template not found at {template_dir}", file=sys.stderr)
+        sys.exit(1)
+
+    module_name = re.sub(r"-", "_", project_name).lower()
+
+    shutil.copytree(template_dir, target_dir, ignore=shutil.ignore_patterns(".DS_Store"))
+
+    # Rename the package directory
+    (target_dir / "src" / "project_name").rename(target_dir / "src" / module_name)
+
+    # pyproject.toml: [project] name and [tool.kedro] project_name take the project name;
+    # everything else (package name, paths, isort) takes the module name.
+    pyproject = target_dir / "pyproject.toml"
+    text = pyproject.read_text()
+    text = re.sub(r'(?m)^((?:name|project_name) = )"project_name"', rf'\1"{project_name}"', text)
+    text = text.replace('"project_name"', f'"{module_name}"')
+    text = text.replace("src/project_name", f"src/{module_name}")
+    pyproject.write_text(text)
+
+    for path in [target_dir / "README.md", target_dir / "src" / module_name / "__init__.py"]:
+        path.write_text(path.read_text().replace("project_name", project_name))
+    for path in [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]:
+        path.write_text(path.read_text().replace("project_name", module_name))
+
+    # Update python version if configured
+    py_version = config.get("python", {}).get("python_version")
+    if py_version:
+        (target_dir / ".python-version").write_text(f"{py_version}\n")
+
+    print("Running uv sync...")
+    subprocess.run(["uv", "sync"], cwd=target_dir, check=True)
+
+    print(f"\nKedro project '{project_name}' created!")
+    print(f"  Package: src/{module_name}/")
+    print("  Add a pipeline: uv run kedro pipeline create <name>")
 
 
 def create_r_project(target_dir, project_name, config):
@@ -130,8 +172,8 @@ def create_r_project(target_dir, project_name, config):
     readme = target_dir / "README.md"
     readme.write_text(readme.read_text().replace("project_name", project_name))
 
-    # Substitute project_name in CLAUDE.md and data/SOURCES.md
-    for md_path in [target_dir / "CLAUDE.md", target_dir / "data" / "SOURCES.md"]:
+    # Substitute project_name in AGENTS.md and data/SOURCES.md
+    for md_path in [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]:
         if md_path.exists():
             md_path.write_text(md_path.read_text().replace("project_name", project_name))
 
@@ -182,8 +224,9 @@ def create_python_r_project(target_dir, project_name, config):
         if "project_name" in content:
             test_file.write_text(content.replace("project_name", module_name))
 
-    # Substitute project_name in CLAUDE.md and data/SOURCES.md
-    for md_path in [target_dir / "CLAUDE.md", target_dir / "data" / "SOURCES.md"]:
+    # Substitute project_name in AGENTS.md, data/SOURCES.md and the starter notebooks
+    md_paths = [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]
+    for md_path in [*md_paths, *(target_dir / "notebooks").glob("*.py")]:
         if md_path.exists():
             md_path.write_text(md_path.read_text().replace("project_name", module_name))
 
@@ -228,8 +271,9 @@ def create_quarto_site(target_dir, project_name, config):
         print(f"Warning: Quarto template not found at {template_dir}", file=sys.stderr)
         return
 
+    # The Kedro template ships quarto/pipeline/ already, so merge into it.
     quarto_dir = target_dir / "quarto"
-    shutil.copytree(template_dir, quarto_dir)
+    shutil.copytree(template_dir, quarto_dir, dirs_exist_ok=True)
 
     # Symlink quarto/figures -> ../reports/figures so generated figures are
     # accessible from all sections of the Quarto site without copying.
@@ -251,10 +295,18 @@ def create_quarto_site(target_dir, project_name, config):
         "site_url": site_url,
     }
 
+    quarto_yml = quarto_dir / "_quarto.yml"
+
     # Drop the site-url line when no deploy URL is configured.
     if not site_url:
-        quarto_yml = quarto_dir / "_quarto.yml"
         quarto_yml.write_text(re.sub(r"(?m)^ *site-url: site_url\n", "", quarto_yml.read_text()))
+
+    # Kedro projects: show the Pipeline page in the navbar.
+    if (quarto_dir / "pipeline").is_dir():
+        text = quarto_yml.read_text()
+        text = re.sub(r"(?m)^( *)# Kedro projects:.*\n", "", text)
+        text = re.sub(r"(?m)^( *)# (- href: pipeline/index\.qmd)\n\1#   ", r"\1\2\n\1  ", text)
+        quarto_yml.write_text(text)
 
     # Apply substitutions to all .qmd and .yml files
     for path in quarto_dir.rglob("*"):
@@ -318,6 +370,35 @@ def init_git(target_dir, project_name, config):
         print(f"  Remote: {remote_url}")
 
 
+# Assistant-specific files: assistants/<name>/<source> -> <project>/<destination>.
+ASSISTANT_FILES = {
+    "claude": {"settings.local.json": ".claude/settings.local.json"},
+}
+
+
+def setup_assistants(target_dir, config):
+    """Copy assistant-specific files listed in config.yaml, kept out of git via .git/info/exclude."""
+    excluded = []
+    for name in config.get("assistants") or []:
+        files = ASSISTANT_FILES.get(name)
+        if files is None:
+            print(f"  Warning: no files for assistant '{name}' in assistants/; skipping")
+            continue
+        for source, destination in files.items():
+            dest = target_dir / destination
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(SCRIPT_DIR / "assistants" / name / source, dest)
+            excluded.append(destination)
+        print(f"  Assistant files ({name}): {', '.join(files.values())}  (not committed)")
+
+    if excluded:
+        exclude = target_dir / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        with exclude.open("a") as f:
+            f.write("\n# Assistant-specific files written by create\n")
+            f.writelines(f"/{path}\n" for path in excluded)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Create a new PhD research project from a template."
@@ -338,6 +419,11 @@ def main():
         action="store_true",
         help="Skip creating the Quarto website",
     )
+    parser.add_argument(
+        "--kedro",
+        action=argparse.BooleanOptionalAction,
+        help="Python only: use the Kedro template (default: python.use_kedro in config.yaml)",
+    )
     args = parser.parse_args()
 
     config = load_config()
@@ -347,10 +433,21 @@ def main():
         print(f"Error: {target_dir} already exists", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Creating {args.lang} project '{args.name}' at {target_dir}")
+    use_kedro = args.kedro
+    if use_kedro is None:
+        use_kedro = config.get("python", {}).get("use_kedro", False)
+    if args.kedro and args.lang != "python":
+        print("Error: --kedro is only available with --lang python", file=sys.stderr)
+        sys.exit(1)
+    use_kedro = use_kedro and args.lang == "python"
+
+    kind = "python (Kedro)" if use_kedro else args.lang
+    print(f"Creating {kind} project '{args.name}' at {target_dir}")
     print()
 
-    if args.lang == "python":
+    if use_kedro:
+        create_kedro_project(target_dir, args.name, config)
+    elif args.lang == "python":
         create_python_project(target_dir, args.name, config)
     elif args.lang == "r":
         create_r_project(target_dir, args.name, config)
@@ -359,9 +456,13 @@ def main():
 
     if not args.no_quarto:
         create_quarto_site(target_dir, args.name, config)
+    elif use_kedro:
+        # The Kedro template's Pipeline page has no site to live in.
+        shutil.rmtree(target_dir / "quarto")
 
     # Initialize git (must come before pre-commit install)
     init_git(target_dir, args.name, config)
+    setup_assistants(target_dir, config)
 
     # Set up pre-commit hooks
     setup_precommit(target_dir, args.lang)

@@ -1,0 +1,15 @@
+---
+title: "Pipeline"
+toc: false
+resources:
+  - viz/**
+---
+
+The project's Kedro pipeline, exported with `kedro viz build` (structure only; no data previews).
+Rebuild it with `make viz-build` from the project root; `make render` and `make deploy` do this
+automatically.
+
+```{=html}
+<iframe src="viz/index.html" title="Kedro-Viz pipeline graph"
+        style="width: 100%; height: 80vh; border: 1px solid #ddd;"></iframe>
+```

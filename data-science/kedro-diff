@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# kedro-diff — show what changed in Kedro's own project template between two versions.
+#
+# Usage:
+#   ./kedro-diff <new>          # compare the template's current Kedro version with <new>
+#   ./kedro-diff <old> <new>
+#
+# Generates a reference project with `kedro new` for each version (same options the
+# template was built from) and diffs the two, so only upstream changes show up.
+# See "Updating Kedro" in README.md for what to do with the output.
+
+set -euo pipefail
+export KEDRO_DISABLE_TELEMETRY=1
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+case $# in
+    1) old=$(sed -n 's/^kedro_init_version = "\(.*\)"/\1/p' "$SCRIPT_DIR/kedro-project/pyproject.toml")
+       new="$1" ;;
+    2) old="$1" new="$2" ;;
+    *) echo "Usage: ./kedro-diff [<old>] <new>" >&2; exit 1 ;;
+esac
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+for v in "$old" "$new"; do
+    mkdir "$tmp/$v"
+    (cd "$tmp/$v" && uvx --from "kedro==$v" kedro new \
+        --name ref --tools test,data --example n >/dev/null)
+done
+
+echo "Changes in kedro new output, $old -> $new:"
+diff -ru -I 'project_id' -I 'kedro_init_version' -I 'kedro~=' \
+    "$tmp/$old/ref" "$tmp/$new/ref" | sed "s|$tmp/||g" || true

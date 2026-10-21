@@ -7,6 +7,7 @@ author:
 
 python:
   python_version: "3.11"
+  use_kedro: true   # --lang python uses the Kedro template; override with --kedro / --no-kedro
 
 r:
   use_renv: true
@@ -18,6 +19,11 @@ python_r:
 
 quarto:
   use_quarto: true
+
+# AI assistants whose project files `create` installs locally (never committed; see
+# assistants/README.md). Every project gets AGENTS.md regardless.
+assistants:
+  - claude
 
 # Quarto site deployment (rsync over SSH). Each project deploys to
 # <base_path>/<name>/, served at <base_url>/<name>/.

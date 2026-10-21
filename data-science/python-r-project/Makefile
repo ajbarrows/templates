@@ -13,6 +13,16 @@ lint:
 test:
 	uv run pytest
 
+## nb          : open marimo notebooks in notebooks/
+.PHONY: nb
+nb:
+	uv run marimo edit notebooks/
+
+## nb-check    : lint marimo notebooks
+.PHONY: nb-check
+nb-check:
+	uv run marimo check --ignore-scripts notebooks/
+
 ## r-restore   : restore R packages from renv.lock
 r-restore:
 	Rscript -e "renv::restore()"

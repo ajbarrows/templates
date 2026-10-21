@@ -1,0 +1,20 @@
+# Here you can define all your datasets by using simple YAML syntax.
+#
+# Documentation for this file format can be found in "The Data Catalog"
+# Link: https://docs.kedro.org/en/stable/catalog-data/introduction/#data-catalog
+#
+# Examples using this project's data/ layout:
+#
+# survey_raw:
+#   type: pandas.CSVDataset
+#   filepath: data/raw/survey.csv
+#
+# survey_clean:
+#   type: pandas.ParquetDataset
+#   filepath: data/processed/survey_clean.parquet
+#
+# Figures saved to reports/figures/ appear in the Quarto site under figures/:
+#
+# age_histogram:
+#   type: matplotlib.MatplotlibDataset
+#   filepath: reports/figures/age_histogram.png

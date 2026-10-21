@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+
+# Tools
+.ruff_cache/
+.pytest_cache/
+
+# Environment
+.env
+
+# Data (track .gitkeep and SOURCES.md but not data files)
+data/**
+!data/**/
+!data/**/.gitkeep
+!data/SOURCES.md
+
+# Models
+models/**
+!models/.gitkeep
+
+# Jupyter
+.ipynb_checkpoints/
+# Notebook outputs are stripped on commit by nbstripout (see .pre-commit-config.yaml).
+# To gitignore notebooks entirely instead, uncomment:
+# notebooks/*.ipynb
+
+# marimo (cached cell outputs)
+__marimo__/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Quarto
+quarto/_site/
+quarto/.quarto/
+
+# Kedro
+conf/local/**
+!conf/local/.gitkeep
+conf/**/*credentials*
+.viz/
+*.log
+quarto/pipeline/viz/
+
+# Local AI agent policy (see AGENTS.md)
+AGENTS.local.md

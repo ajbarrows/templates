@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-This repo contains PhD project templates — scaffolding scripts for bootstrapping new research projects. There are three templates:
+This repo contains PhD project templates — scaffolding scripts for bootstrapping new research projects. There are four project templates:
 
-- **python-project/** — Python data science project template (uses `uv` and `hatch`)
+- **kedro-project/** — Kedro project template; the default for `--lang python` (`config.yaml` → `python.use_kedro`)
+- **python-project/** — Python data science project template without Kedro (uses `uv` and `hatch`)
 - **r-project/** — R data project template (uses `renv`, optionally `targets`)
 - **python-r-project/** — Python-primary project with R support (uses `uv` + `renv`, side-by-side)
 - **quarto-site/** — Quarto website template (added automatically to all project types)
@@ -18,7 +19,8 @@ These are **templates**, not active projects. Changes here affect the starting p
 The preferred way to create new projects:
 
 ```bash
-./create my-project --lang python          # creates in default_project_dir from config.yaml
+./create my-project --lang python          # creates in default_project_dir from config.yaml (Kedro by default)
+./create my-project --lang python --no-kedro   # plain Python template
 ./create my-project --lang r               # R project
 ./create my-project --lang python-r        # Python-primary with R support
 ./create my-project --lang python --dir /tmp  # override target directory
@@ -33,9 +35,9 @@ Controls defaults for both templates: `default_project_dir`, `default_remote` (f
 
 ### What it does
 
-1. Copies the language template to `<target_dir>/<name>/`
+1. Copies the language template to `<target_dir>/<name>/` (`kedro-project/` for `--lang python` unless `--no-kedro`)
 2. Runs language-specific initialization (module rename + `uv sync` for Python; `.Rproj` rename + optional `renv::init()` for R)
-3. Copies `quarto-site/` → `<target_dir>/<name>/quarto/` and substitutes `project_name`, `author_name`, and `project_github_url` tokens throughout
+3. Copies `quarto-site/` → `<target_dir>/<name>/quarto/` (merging into the Kedro template's `quarto/pipeline/`) and substitutes `project_name`, `author_name`, and `project_github_url` tokens throughout; for Kedro projects it uncomments the Pipeline navbar entry
 4. Initializes a git repo and sets remote from config
 
 The standalone scripts (`python-project/init.sh`, `r-project/init.sh`) still work independently.
@@ -60,6 +62,34 @@ make clean     # remove __pycache__, .ruff_cache, .pytest_cache, etc.
 - `project_name/config.py` — Central config: project paths (PROJ_ROOT, DATA_DIR, etc.) and loguru logger re-export. All path constants derive from `PROJ_ROOT`.
 - `pyproject.toml` — Hatchling build, ruff config (line-length 99, py311+, E/F/I/W rules), pytest config.
 - Data directory convention: `data/{raw,interim,processed,external}` — raw is immutable.
+
+## Kedro Template
+
+`kedro-project/` is a Kedro 1.x project (`kedro new --tools test,data`) adapted to this repo:
+
+- **Kedro-owned files, kept exactly as generated:** `src/project_name/{__init__,__main__,settings,pipeline_registry}.py`, `src/project_name/pipelines/__init__.py`, `tests/test_run.py`, `tests/pipelines/__init__.py`, `conf/README.md`. They're excluded from ruff (`extend-exclude`) so they stay verbatim and `kedro-diff` output applies cleanly. `catalog.yml` keeps Kedro's header plus commented examples.
+- **Changed from `kedro new`:** `data/{raw,interim,processed,external}` instead of `01_raw…08_reporting`; hatchling + `[dependency-groups]` instead of setuptools + `requirements.txt`; ruff settings match the other templates; marimo + ipykernel instead of jupyterlab; `.telemetry` (`consent: false`) committed; Kedro's `.gitignore` rules merged into the template's; no `conf/logging.yml`.
+- **Added:** `AGENTS.md`, `AGENTS.local.md.example`, pre-commit, `data/SOURCES.md`, `Makefile`, `notebooks/explore.py`, `quarto/pipeline/index.qmd` (embeds the Kedro-Viz export from `make viz-build`).
+- `create` substitutions: `[project] name` and `[tool.kedro] project_name` get the project name; `package_name`, `src/project_name`, isort and `AGENTS.md` get the module name.
+
+Maintenance scripts (data-science root):
+- `./kedro-diff [<old>] <new>` — diffs `kedro new` output between two Kedro versions (default old: the template's `kedro_init_version`)
+- `./check-kedro [--keep]` — creates a scratch Kedro project and checks tests, lint, `kedro run` on synthetic data, the notebook, the Kedro-Viz export and the Quarto render
+
+The upgrade procedure is in `README.md` → "Updating Kedro". Run commands with `KEDRO_DISABLE_TELEMETRY=1` outside a project (e.g. `uvx kedro new`); inside a project `.telemetry` handles it.
+
+## AI Assistant Files
+
+Projects stay LLM-agnostic: nothing assistant-specific is committed to a new project. This repo may reference Claude freely.
+
+- Each project template has `AGENTS.md` (data rules, structure, commands — no tool names) and `AGENTS.local.md.example`. `AGENTS.local.md` is gitignored; it lets a user trust named, locally running agents on one machine. `data/SOURCES.md` has an AI access column (`none` / `local` / `any`) that limits even trusted agents.
+- `assistants/<name>/` holds per-assistant files; `create`'s `ASSISTANT_FILES` maps them to project paths, and `setup_assistants` copies them for each name in `config.yaml` → `assistants` and lists them in `.git/info/exclude`.
+- Claude: `assistants/claude/settings.local.json` → `.claude/settings.local.json` with `Read(...)` deny rules for `data/`, `conf/local/`, notebook outputs and data extensions, plus `sandbox.enabled` so the same paths are blocked for scripts. No `CLAUDE.md` is created: Claude Code reads `AGENTS.md` natively, and a `CLAUDE.md`/`CLAUDE.local.md` would stop that. `.claudeignore` has no effect in Claude Code, so templates don't ship it.
+- When adding a protected path or data extension, update the template `AGENTS.md` files, `assistants/claude/settings.local.json` and `BLOCKED_EXT` in `quarto-site/deploy`.
+
+## Notebooks
+
+All Python templates ship marimo and Jupyter side by side: `marimo` and `ipykernel` in the dev group, `make nb` / `make nb-check`, `notebooks/explore.py` starter (`project_name` substituted by `create`), `__marimo__/` gitignored (and denied in the Claude settings), nbstripout for `.ipynb`.
 
 ## R Template
 
@@ -191,7 +221,7 @@ make deploy / make deploy-dry    # same, from the project root (Python templates
 ```
 
 - Each project deploys to `<base_path>/<project>/`, served at `<base_url>/<project>/` (`config.yaml` → `deploy:`); `create` writes these into `quarto/_deploy.conf` and sets `website.site-url`
-- The safety check aborts if `_site/` contains data-type files (the `.claudeignore` extensions), anything under `collab/` or `converted/`, or a file over 50 MB
+- The safety check aborts if `_site/` contains data-type files (`BLOCKED_EXT`), anything under `collab/`, `converted/` or `__marimo__/`, a marimo HTML export, a Kedro-Viz export with dataset previews, or a file over 50 MB
 - `rsync --delete` mirrors `_site/` exactly; the script refuses to run unless `REMOTE_DIR` is absolute and ends in `/<PROJECT>`
 - `collab/` and `converted/` are excluded from rendering in `_quarto.yml`
 - Password protection is handled on the server, not in the template
