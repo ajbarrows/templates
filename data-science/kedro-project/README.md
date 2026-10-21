@@ -62,7 +62,7 @@ refuses to publish it if dataset previews have been included.
 - Classify every dataset in `data/SOURCES.md`, including which AI tools may process it
 - `AGENTS.md` gives AI assistants the data rules; `AGENTS.local.md` (gitignored, see
   `AGENTS.local.md.example`) can trust specific local agents on one machine
-- Kedro telemetry is switched off by the committed `.telemetry` file (`consent: false`)
+- Kedro asks for telemetry consent on first run and saves the answer in `.telemetry` (gitignored)
 
 ## Project Structure
 

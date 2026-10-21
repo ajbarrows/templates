@@ -54,6 +54,7 @@ conf/local/**
 !conf/local/.gitkeep
 conf/**/*credentials*
 .viz/
+.telemetry
 *.log
 quarto/pipeline/viz/
 

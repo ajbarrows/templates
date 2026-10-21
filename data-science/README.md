@@ -31,7 +31,6 @@ Run `../install` once to use it from anywhere as `new-project` (a symlink in `~/
 | `default_remote` | Git remote base URL (e.g. `git@github.com:user`) |
 | `author.name` | Author name (used in Quarto documents) |
 | `author.email` | Author email |
-| `python.python_version` | Python version for new projects |
 | `python.use_kedro` | `--lang python` uses the Kedro template (override with `--kedro` / `--no-kedro`) |
 | `r.use_renv` | Initialise renv on R project creation |
 | `python_r.use_renv` | Initialise renv on Python+R project creation |
@@ -82,8 +81,7 @@ pipeline graph is published on the Quarto site's **Pipeline** page (a static Ked
 ```
 
 It differs from `kedro new` output only where Kedro doesn't care: the `data/` layout matches the
-other templates, packaging uses `uv` + hatchling, notebooks use marimo alongside Jupyter, Kedro
-telemetry is switched off (`.telemetry`), and the Quarto site, `AGENTS.md` and pre-commit hooks
+other templates, packaging uses `uv` + hatchling, notebooks use marimo alongside Jupyter, and the Quarto site, `AGENTS.md` and pre-commit hooks
 are added. The files Kedro itself reads are kept exactly as generated (they're
 listed in `extend-exclude` in its `pyproject.toml`).
 

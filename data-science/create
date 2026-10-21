@@ -91,13 +91,6 @@ def create_python_project(target_dir, project_name, config):
         if md_path.exists():
             md_path.write_text(md_path.read_text().replace("project_name", module_name))
 
-    # Update python version if configured
-    py_version = config.get("python", {}).get("python_version")
-    if py_version:
-        python_version_file = target_dir / ".python-version"
-        if python_version_file.exists():
-            python_version_file.write_text(f"{py_version}\n")
-
     # Run uv sync
     print("Running uv sync...")
     subprocess.run(["uv", "sync"], cwd=target_dir, check=True)
@@ -134,11 +127,6 @@ def create_kedro_project(target_dir, project_name, config):
         path.write_text(path.read_text().replace("project_name", project_name))
     for path in [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]:
         path.write_text(path.read_text().replace("project_name", module_name))
-
-    # Update python version if configured
-    py_version = config.get("python", {}).get("python_version")
-    if py_version:
-        (target_dir / ".python-version").write_text(f"{py_version}\n")
 
     print("Running uv sync...")
     subprocess.run(["uv", "sync"], cwd=target_dir, check=True)
@@ -234,13 +222,6 @@ def create_python_r_project(target_dir, project_name, config):
     readme = target_dir / "README.md"
     readme.write_text(readme.read_text().replace("project_name", project_name))
 
-    # Update python version if configured
-    py_version = config.get("python", {}).get("python_version")
-    if py_version:
-        python_version_file = target_dir / ".python-version"
-        if python_version_file.exists():
-            python_version_file.write_text(f"{py_version}\n")
-
     # Run uv sync
     print("Running uv sync...")
     subprocess.run(["uv", "sync"], cwd=target_dir, check=True)
@@ -331,23 +312,17 @@ def create_quarto_site(target_dir, project_name, config):
 
 
 def setup_precommit(target_dir, lang):
-    """Install pre-commit hooks and generate a secrets baseline."""
+    """Install pre-commit hooks."""
     if not (target_dir / ".pre-commit-config.yaml").exists():
         return
 
     print("Setting up pre-commit hooks...")
     if lang in ("python", "python-r"):
-        # pre-commit and detect-secrets are dev deps; use uv run after uv sync
+        # pre-commit is a dev dep; use uv run after uv sync
         result = subprocess.run(
             ["uv", "run", "pre-commit", "install"], cwd=target_dir, check=False
         )
-        if result.returncode == 0:
-            with (target_dir / ".secrets.baseline").open("w") as f:
-                subprocess.run(
-                    ["uv", "run", "detect-secrets", "scan"],
-                    stdout=f, cwd=target_dir, check=False,
-                )
-        else:
+        if result.returncode != 0:
             print("  Warning: pre-commit install failed — run 'pre-commit install' manually.")
     else:
         result = subprocess.run(["pre-commit", "install"], cwd=target_dir, check=False)

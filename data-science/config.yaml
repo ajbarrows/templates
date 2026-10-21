@@ -6,7 +6,6 @@ author:
   email: "anthony.barrows@uvm.edu"
 
 python:
-  python_version: "3.11"
   use_kedro: true   # --lang python uses the Kedro template; override with --kedro / --no-kedro
 
 r:

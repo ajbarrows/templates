@@ -70,7 +70,7 @@ make clean     # remove __pycache__, .ruff_cache, .pytest_cache, etc.
 `kedro-project/` is a Kedro 1.x project (`kedro new --tools test,data`) adapted to this repo:
 
 - **Kedro-owned files, kept exactly as generated:** `src/project_name/{__init__,__main__,settings,pipeline_registry}.py`, `src/project_name/pipelines/__init__.py`, `tests/test_run.py`, `tests/pipelines/__init__.py`, `conf/README.md`. They're excluded from ruff (`extend-exclude`) so they stay verbatim and `kedro-diff` output applies cleanly. `catalog.yml` keeps Kedro's header plus commented examples.
-- **Changed from `kedro new`:** `data/{raw,interim,processed,external}` instead of `01_raw…08_reporting`; hatchling + `[dependency-groups]` instead of setuptools + `requirements.txt`; ruff settings match the other templates; marimo + ipykernel instead of jupyterlab; `.telemetry` (`consent: false`) committed; Kedro's `.gitignore` rules merged into the template's; no `conf/logging.yml`.
+- **Changed from `kedro new`:** `data/{raw,interim,processed,external}` instead of `01_raw…08_reporting`; hatchling + `[dependency-groups]` instead of setuptools + `requirements.txt`; ruff settings match the other templates; marimo + ipykernel instead of jupyterlab; Kedro's `.gitignore` rules merged into the template's; no `conf/logging.yml`.
 - **Added:** `AGENTS.md`, `AGENTS.local.md.example`, pre-commit, `data/SOURCES.md`, `Makefile`, `notebooks/explore.py`, `quarto/pipeline/index.qmd` (embeds the Kedro-Viz export from `make viz-build`).
 - `create` substitutions: `[project] name` and `[tool.kedro] project_name` get the project name; `package_name`, `src/project_name`, isort and `AGENTS.md` get the module name.
 
@@ -78,7 +78,7 @@ Maintenance scripts (data-science root):
 - `./kedro-diff [<old>] <new>` — diffs `kedro new` output between two Kedro versions (default old: the template's `kedro_init_version`)
 - `./check-kedro [--keep]` — creates a scratch Kedro project and checks tests, lint, `kedro run` on synthetic data, the notebook, the Kedro-Viz export and the Quarto render
 
-The upgrade procedure is in `README.md` → "Updating Kedro". Run commands with `KEDRO_DISABLE_TELEMETRY=1` outside a project (e.g. `uvx kedro new`); inside a project `.telemetry` handles it.
+The upgrade procedure is in `README.md` → "Updating Kedro". Run commands with `KEDRO_DISABLE_TELEMETRY=1` outside a project (e.g. `uvx kedro new`); inside a project Kedro asks for consent on first run and stores it in the gitignored `.telemetry`.
 
 ## AI Assistant Files
 

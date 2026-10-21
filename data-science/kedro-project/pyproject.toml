@@ -16,7 +16,6 @@ dev = [
     "pytest",
     "ruff",
     "pre-commit",
-    "detect-secrets",
     "nbstripout",
     "ipykernel",
     "marimo",
