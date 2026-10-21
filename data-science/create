@@ -85,9 +85,8 @@ def create_python_project(target_dir, project_name, config):
         if "project_name" in content:
             test_file.write_text(content.replace("project_name", module_name))
 
-    # Substitute project_name in AGENTS.md, data/SOURCES.md and the starter notebooks
-    md_paths = [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]
-    for md_path in [*md_paths, *(target_dir / "notebooks").glob("*.py")]:
+    # Substitute project_name in AGENTS.md and the starter notebooks
+    for md_path in [target_dir / "AGENTS.md", *(target_dir / "notebooks").glob("*.py")]:
         if md_path.exists():
             md_path.write_text(md_path.read_text().replace("project_name", module_name))
 
@@ -125,8 +124,8 @@ def create_kedro_project(target_dir, project_name, config):
 
     for path in [target_dir / "README.md", target_dir / "src" / module_name / "__init__.py"]:
         path.write_text(path.read_text().replace("project_name", project_name))
-    for path in [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]:
-        path.write_text(path.read_text().replace("project_name", module_name))
+    agents_md = target_dir / "AGENTS.md"
+    agents_md.write_text(agents_md.read_text().replace("project_name", module_name))
 
     print("Running uv sync...")
     subprocess.run(["uv", "sync"], cwd=target_dir, check=True)
@@ -160,10 +159,9 @@ def create_r_project(target_dir, project_name, config):
     readme = target_dir / "README.md"
     readme.write_text(readme.read_text().replace("project_name", project_name))
 
-    # Substitute project_name in AGENTS.md and data/SOURCES.md
-    for md_path in [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]:
-        if md_path.exists():
-            md_path.write_text(md_path.read_text().replace("project_name", project_name))
+    # Substitute project_name in AGENTS.md
+    agents_md = target_dir / "AGENTS.md"
+    agents_md.write_text(agents_md.read_text().replace("project_name", project_name))
 
     # Initialize renv if configured
     if use_renv:
@@ -212,9 +210,8 @@ def create_python_r_project(target_dir, project_name, config):
         if "project_name" in content:
             test_file.write_text(content.replace("project_name", module_name))
 
-    # Substitute project_name in AGENTS.md, data/SOURCES.md and the starter notebooks
-    md_paths = [target_dir / "AGENTS.md", target_dir / "data" / "SOURCES.md"]
-    for md_path in [*md_paths, *(target_dir / "notebooks").glob("*.py")]:
+    # Substitute project_name in AGENTS.md and the starter notebooks
+    for md_path in [target_dir / "AGENTS.md", *(target_dir / "notebooks").glob("*.py")]:
         if md_path.exists():
             md_path.write_text(md_path.read_text().replace("project_name", module_name))
 
@@ -444,10 +441,6 @@ def main():
 
     print()
     print(f"Done! Project created at {target_dir}")
-    print()
-    print("Next steps:")
-    print("  1. Fill in data/SOURCES.md with your data classification")
-    print("  2. If pre-commit setup failed: pip install pre-commit && pre-commit install")
 
 
 if __name__ == "__main__":

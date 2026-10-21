@@ -71,7 +71,7 @@ make clean     # remove __pycache__, .ruff_cache, .pytest_cache, etc.
 
 - **Kedro-owned files, kept exactly as generated:** `src/project_name/{__init__,__main__,settings,pipeline_registry}.py`, `src/project_name/pipelines/__init__.py`, `tests/test_run.py`, `tests/pipelines/__init__.py`, `conf/README.md`. They're excluded from ruff (`extend-exclude`) so they stay verbatim and `kedro-diff` output applies cleanly. `catalog.yml` keeps Kedro's header plus commented examples.
 - **Changed from `kedro new`:** `data/{raw,interim,processed,external}` instead of `01_raw…08_reporting`; hatchling + `[dependency-groups]` instead of setuptools + `requirements.txt`; ruff settings match the other templates; marimo + ipykernel instead of jupyterlab; Kedro's `.gitignore` rules merged into the template's; no `conf/logging.yml`.
-- **Added:** `AGENTS.md`, `AGENTS.local.md.example`, pre-commit, `data/SOURCES.md`, `Makefile`, `notebooks/explore.py`, `quarto/pipeline/index.qmd` (embeds the Kedro-Viz export from `make viz-build`).
+- **Added:** `AGENTS.md`, `AGENTS.local.md.example`, pre-commit, `Makefile`, `notebooks/explore.py`, `quarto/pipeline/index.qmd` (embeds the Kedro-Viz export from `make viz-build`).
 - `create` substitutions: `[project] name` and `[tool.kedro] project_name` get the project name; `package_name`, `src/project_name`, isort and `AGENTS.md` get the module name.
 
 Maintenance scripts (data-science root):
@@ -84,7 +84,7 @@ The upgrade procedure is in `README.md` → "Updating Kedro". Run commands with 
 
 Projects stay LLM-agnostic: nothing assistant-specific is committed to a new project. This repo may reference Claude freely.
 
-- Each project template has `AGENTS.md` (data rules, structure, commands — no tool names) and `AGENTS.local.md.example`. `AGENTS.local.md` is gitignored; it lets a user trust named, locally running agents on one machine. `data/SOURCES.md` has an AI access column (`none` / `local` / `any`) that limits even trusted agents.
+- Each project template has `AGENTS.md` (data rules, structure, commands — no tool names) and `AGENTS.local.md.example`. `AGENTS.local.md` is gitignored; it lets a user trust named, locally running agents on one machine.
 - `assistants/<name>/` holds per-assistant files; `create`'s `ASSISTANT_FILES` maps them to project paths, and `setup_assistants` copies them for each name in `config.yaml` → `assistants` and lists them in `.git/info/exclude`.
 - Claude: `assistants/claude/settings.local.json` → `.claude/settings.local.json` with `Read(...)` deny rules for `data/`, `conf/local/`, notebook outputs and data extensions, plus `sandbox.enabled` so the same paths are blocked for scripts. No `CLAUDE.md` is created: Claude Code reads `AGENTS.md` natively, and a `CLAUDE.md`/`CLAUDE.local.md` would stop that. `.claudeignore` has no effect in Claude Code, so templates don't ship it.
 - When adding a protected path or data extension, update the template `AGENTS.md` files, `assistants/claude/settings.local.json` and `BLOCKED_EXT` in `quarto-site/deploy`.

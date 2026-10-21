@@ -203,8 +203,8 @@ Projects commit no assistant-specific files. Each gets:
 - **`AGENTS.md`**: data rules, structure and commands for any AI coding assistant (Claude Code,
   Codex, Cursor, Copilot and others read it)
 - **`AGENTS.local.md.example`**: copy to `AGENTS.local.md` (gitignored) to trust specific locally
-  running agents on one machine, e.g. a local model allowed to read `data/`. Dataset restrictions
-  in `data/SOURCES.md` (the AI access column) still apply
+  running agents on one machine, e.g. a local model allowed to read `data/`. Data-use agreements
+  still apply
 - **Local assistant files** for each assistant listed under `assistants:` in `config.yaml`, kept
   out of git through `.git/info/exclude`. For Claude Code that's `.claude/settings.local.json`,
   which enforces the data rules with deny rules and the sandbox. See

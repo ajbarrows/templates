@@ -40,7 +40,6 @@ renv/staging/
 data/**
 !data/**/
 !data/**/.gitkeep
-!data/SOURCES.md
 
 # Models
 models/**

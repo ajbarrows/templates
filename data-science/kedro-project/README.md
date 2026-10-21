@@ -59,7 +59,6 @@ refuses to publish it if dataset previews have been included.
 
 - `data/`, `conf/local/` (credentials), `.viz/` and `__marimo__/` (cached notebook outputs) are
   gitignored
-- Classify every dataset in `data/SOURCES.md`, including which AI tools may process it
 - `AGENTS.md` gives AI assistants the data rules; `AGENTS.local.md` (gitignored, see
   `AGENTS.local.md.example`) can trust specific local agents on one machine
 - Kedro asks for telemetry consent on first run and saves the answer in `.telemetry` (gitignored)

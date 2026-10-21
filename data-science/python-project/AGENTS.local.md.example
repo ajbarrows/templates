@@ -20,7 +20,7 @@ are instructions, not enforcement; what protects the data is where the agent run
 
 ## Still applies to every agent
 
-- Datasets whose AI access is `none` in `data/SOURCES.md` stay off-limits; `local` datasets are open only to the agents above
+- Data-use agreements still apply: don't let a trusted agent read data its agreement rules out
 - Never commit data files
 - Never publish (`quarto/deploy`, `make deploy`) unless explicitly asked
 

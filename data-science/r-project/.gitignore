@@ -57,7 +57,6 @@ models/**
 data/**
 !data/
 !data/**/.gitkeep
-!data/SOURCES.md
 
 # Quarto
 quarto/_site/

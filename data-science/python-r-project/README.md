@@ -52,4 +52,3 @@ are accessible from the Quarto site via `quarto/figures/`.
 
 `AGENTS.md` gives AI coding assistants the project's data rules. To trust a locally running agent
 on this machine, copy `AGENTS.local.md.example` to `AGENTS.local.md` (gitignored) and name it there.
-Record which AI tools may process each dataset in `data/SOURCES.md`.

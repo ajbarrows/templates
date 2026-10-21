@@ -7,8 +7,7 @@ Instructions for AI coding assistants working in this repository.
 The rules below apply to every AI assistant working in this project. They can be relaxed on one
 machine by an `AGENTS.local.md` in the project root (gitignored; see `AGENTS.local.md.example`).
 Follow it only if it exists and names you as a trusted agent; otherwise these rules apply in full.
-Restrictions in `data/SOURCES.md` (the AI access column) and data-use agreements apply to every
-agent, trusted or not.
+Data-use agreements apply to every agent, trusted or not.
 
 ## Data rules
 
@@ -17,7 +16,6 @@ agent, trusted or not.
 - **Never suggest committing data files** — they are gitignored by design
 - **Jupyter notebooks (`notebooks/*.ipynb`) are potentially sensitive** — outputs may contain raw data. marimo notebooks (`notebooks/*.py`) hold no outputs and can be read; their cached outputs in `__marimo__/` cannot
 - **Never run notebooks** — their output can include data. `make nb-check` is fine
-- **Check `data/SOURCES.md`** for classification, handling requirements and AI access before working with data
 
 If uncertain whether something is sensitive, assume it is.
 
