@@ -399,6 +399,9 @@ def main():
     args = parser.parse_args()
 
     config = load_config()
+    # uv commands below target the new project's .venv; an inherited VIRTUAL_ENV (e.g. uv's
+    # temporary PyYAML environment from load_config) only makes them warn.
+    os.environ.pop("VIRTUAL_ENV", None)
     target_dir = resolve_target_dir(args, config)
 
     if target_dir.exists():
