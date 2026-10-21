@@ -15,7 +15,15 @@ Starting points for research projects, posters, and presentations.
 data-science/create my-project --lang python   # Kedro by default; --no-kedro, or --lang r / python-r
 ```
 
-For options and configuration, see [`data-science/README.md`](data-science/README.md).
+To run it from any directory, run `./install` once. It symlinks `data-science/create` to
+`~/.local/bin/new-project` (change these with `--name` and `--bin`):
+
+```bash
+new-project my-project --lang python
+```
+
+Projects go in `default_project_dir` from `data-science/config.yaml` wherever you run the command;
+pass `--dir .` to create one in the current directory. For options and configuration, see [`data-science/README.md`](data-science/README.md).
 
 ## LaTeX templates
 

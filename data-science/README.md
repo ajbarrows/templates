@@ -13,6 +13,8 @@ One command creates a fully configured project with the right directory structur
 ./create my-project --lang python --no-quarto            # skip Quarto site
 ```
 
+Run `../install` once to use it from anywhere as `new-project` (a symlink in `~/.local/bin`).
+
 **Prerequisites (system wide):**
 
 - Python 3 for the `create` script. It needs [PyYAML](https://pypi.org/project/PyYAML/); if PyYAML isn't installed, `create` runs itself through `uv` to get it

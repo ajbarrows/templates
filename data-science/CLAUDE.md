@@ -27,6 +27,8 @@ The preferred way to create new projects:
 ./create my-project --lang python --no-quarto  # skip Quarto site
 ```
 
+`../install` symlinks `create` to `~/.local/bin/new-project` so it runs from any directory. `create` locates the templates via `Path(__file__).resolve()`, so it has to keep working when called through a symlink.
+
 Requires PyYAML. If it isn't importable, `create` re-runs itself via `uv run --no-project --with pyyaml` (guarded by the `CREATE_UV_REEXEC` env var); it exits with an error only if `uv` is missing too.
 
 ### `config.yaml` — shared configuration

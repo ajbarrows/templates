@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Put the project-creation command on your PATH as a symlink to data-science/create.
+#
+# Usage: ./install [--name <command>] [--bin <dir>]   (defaults: new-project, ~/.local/bin)
+
+set -euo pipefail
+
+name="new-project"
+bin_dir="$HOME/.local/bin"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --name) name="$2"; shift 2 ;;
+        --bin)  bin_dir="$2"; shift 2 ;;
+        -h|--help) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+done
+
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+target="$repo_dir/data-science/create"
+link="$bin_dir/$name"
+
+if [[ -e "$link" && ! -L "$link" ]]; then
+    echo "Error: $link exists and is not a symlink; choose another --name" >&2
+    exit 1
+fi
+
+mkdir -p "$bin_dir"
+ln -sfn "$target" "$link"
+echo "Linked $link -> $target"
+
+case ":$PATH:" in
+    *":$bin_dir:"*) ;;
+    *) echo "Note: $bin_dir is not on your PATH; add it to your shell profile." ;;
+esac
