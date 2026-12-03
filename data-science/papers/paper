@@ -1,0 +1,562 @@
+#!/usr/bin/env python3
+"""paper: build LaTeX papers and freeze each round you send to co-authors.
+
+The manual is reports/papers/README.md. Each paper's Makefile wraps these commands.
+
+  paper new <slug>                         create reports/papers/<slug>/ from _template/
+  paper build [venue]                      build the current draft to build/<venue>.pdf
+  paper watch [venue]                      rebuild the draft every time a file is saved
+  paper round [venue] [--label L] [--no-commit]
+                                           freeze the next round into rounds/ and commit it
+  paper diff <from> [<to>] [--venue V]     mark up the changes between two rounds, or between
+                                           a round and the current draft
+  paper rounds                             list the rounds
+
+Every command except `new` runs in a paper directory (reports/papers/<slug>/).
+Uses only the Python standard library, plus latexmk, latexpand and latexdiff from TeX Live.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PAPERS_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = PAPERS_DIR.parent.parent
+TEMPLATE_DIR = PAPERS_DIR / "_template"
+# Where LaTeX finds figures and tables; keep in step with _template/latexmkrc.
+FIGURES_DIR = PROJECT_ROOT / "reports" / "figures"
+TABLES_DIR = PROJECT_ROOT / "reports" / "tables"
+SEARCH_ENV_VARS = ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")
+ROUND_RE = re.compile(r"^v(\d+)-")
+LATEXMK = ["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error", "-file-line-error"]
+
+
+def die(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def warn(message: str) -> None:
+    print(f"Warning: {message}", file=sys.stderr)
+
+
+def require_tools(*tools: str) -> None:
+    missing = [tool for tool in tools if not shutil.which(tool)]
+    if missing:
+        die(f"missing {', '.join(missing)}; install TeX Live or MacTeX")
+
+
+# --- the paper and its venues ---------------------------------------------------------------
+
+
+def paper_dir() -> Path:
+    here = Path.cwd().resolve()
+    if not ((here / "latexmkrc").is_file() and (here / "venues").is_dir()):
+        die("run this in a paper directory (reports/papers/<slug>/); make one with `paper new`")
+    return here
+
+
+def resolve_venue(paper: Path, venue: str | None) -> str:
+    venues = sorted(path.stem for path in (paper / "venues").glob("*.tex"))
+    if venue:
+        venue = Path(venue).stem  # accept "jama", "jama.tex" or "venues/jama.tex"
+        if venue not in venues:
+            die(f"no venues/{venue}.tex (venues: {', '.join(venues) or 'none'})")
+        return venue
+    if len(venues) == 1:
+        return venues[0]
+    die(f"several venues ({', '.join(venues)}); name one, or set VENUE in the paper's Makefile")
+
+
+# --- building -------------------------------------------------------------------------------
+
+
+def latex_errors(log: Path) -> str:
+    """The error lines of a LaTeX log, with the two lines after each."""
+    if not log.is_file():
+        return ""
+    lines = log.read_text(errors="replace").splitlines()
+    picked = []
+    for i, line in enumerate(lines):
+        if line.startswith("!") or re.match(r"^\S+:\d+: ", line):
+            picked.extend(lines[i : i + 3])
+    return "\n".join(picked[:30])
+
+
+def run_latexmk(cwd: Path, args: list[str], log: Path, env: dict | None = None) -> None:
+    result = subprocess.run(
+        LATEXMK + args,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        errors = latex_errors(log) or result.stdout[-2000:] + result.stderr[-2000:]
+        die(f"LaTeX failed in {cwd}:\n{errors}\n(full log: {log})")
+
+
+def build(paper: Path, venue: str) -> list[str]:
+    """Build build/<venue>.pdf; return warnings about undefined references and citations."""
+    run_latexmk(paper, [f"venues/{venue}.tex"], paper / "build" / f"{venue}.log")
+    log = (paper / "build" / f"{venue}.log").read_text(errors="replace")
+    undefined = sorted(set(re.findall(r"(Citation|Reference) [`']([^']+)' .*?undefined", log)))
+    return [f"undefined {kind.lower()}: {name}" for kind, name in undefined]
+
+
+def clean_env() -> dict:
+    """The environment without TeX search paths, to prove a frozen source stands alone."""
+    return {key: value for key, value in os.environ.items() if key not in SEARCH_ENV_VARS}
+
+
+# --- freezing -------------------------------------------------------------------------------
+
+
+def recorded_inputs(paper: Path, venue: str) -> list[Path]:
+    """Files inside the project that the last build read, from latexmk's .fls record."""
+    fls = paper / "build" / f"{venue}.fls"
+    if not fls.is_file():
+        die(f"{fls} is missing; latexmkrc must set $recorder = 1")
+    pwd = paper
+    inputs: list[Path] = []
+    for line in fls.read_text(errors="replace").splitlines():
+        if line.startswith("PWD "):
+            pwd = Path(line[4:])
+        elif line.startswith("INPUT "):
+            path = Path(line[6:])
+            path = (path if path.is_absolute() else pwd / path).resolve()
+            if path.is_relative_to(PROJECT_ROOT) and path not in inputs:
+                inputs.append(path)
+    return inputs
+
+
+def frozen_name(paper: Path, path: Path) -> Path | None:
+    """Where an input goes in a frozen source/, or None if it isn't copied."""
+    if path.is_relative_to(paper / "build"):
+        return None
+    if (
+        path.suffix == ".tex"
+        and path.is_relative_to(paper)
+        and not path.is_relative_to(paper / "styles")
+    ):
+        return None  # sections/ and venues/: latexpand inlines them
+    # The name LaTeX looked it up by: relative to the search directory it was found in.
+    for root in (paper / "styles", FIGURES_DIR, TABLES_DIR, paper):
+        if path.is_relative_to(root):
+            return path.relative_to(root)
+    warn(f"{path} is outside the paper, reports/figures and reports/tables; not copied")
+    return None
+
+
+def latexpand(cwd: Path, main: Path, bbl: Path | None = None) -> str:
+    cmd = ["latexpand", "--empty-comments"]
+    if bbl:
+        cmd += ["--expand-bbl", str(bbl)]
+    result = subprocess.run(
+        cmd + [str(main)], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        die(f"latexpand failed:\n{result.stderr}")
+    return result.stdout
+
+
+def freeze(paper: Path, venue: str, dest: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
+    """Build the draft and write a self-contained, flattened copy of it to dest/.
+
+    Returns the copied files (original, name in dest) and the build warnings.
+    """
+    warnings = build(paper, venue)
+    dest.mkdir(parents=True)
+
+    copied: list[tuple[Path, Path]] = []
+    seen: dict[Path, Path] = {}
+    for path in recorded_inputs(paper, venue):
+        name = frozen_name(paper, path)
+        if name is None:
+            continue
+        if name in seen and seen[name] != path:
+            die(f"two inputs would both be source/{name}: {seen[name]} and {path}; rename one")
+        seen[name] = path
+        (dest / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, dest / name)
+        copied.append((path, name))
+
+    # biblatex reads <jobname>.bbl and needs the .bib files; BibTeX's .bbl is inlined instead.
+    bbl = paper / "build" / f"{venue}.bbl"
+    biblatex = (paper / "build" / f"{venue}.bcf").exists()
+    if biblatex:
+        for bib in paper.glob("*.bib"):
+            shutil.copy2(bib, dest / bib.name)
+        if bbl.exists():
+            shutil.copy2(bbl, dest / "main.bbl")
+
+    # Pass 1 inlines the paper's own files (sections/, venues/) and the bibliography; pass 2,
+    # run inside dest/, inlines the generated tables and numbers copied there, which latexpand
+    # can't find through TEXINPUTS. The copies stay, so source/ compiles either way.
+    main = dest / "main.tex"
+    use_bbl = bbl if bbl.exists() and not biblatex else None
+    main.write_text(latexpand(paper, Path("venues") / f"{venue}.tex", use_bbl))
+    main.write_text(latexpand(dest, Path("main.tex")))
+    return copied, warnings
+
+
+def compile_source(source: Path, pdf: Path) -> None:
+    """Compile a frozen source/ on its own and save the PDF to pdf."""
+    with tempfile.TemporaryDirectory() as out:
+        run_latexmk(source, [f"-outdir={out}", "main.tex"], Path(out) / "main.log", clean_env())
+        shutil.copy2(Path(out) / "main.pdf", pdf)
+
+
+def comparable_bytes(path: Path) -> bytes:
+    """File contents without the timestamps and IDs that PDF writers change on every save."""
+    data = path.read_bytes()
+    if path.suffix.lower() == ".pdf":
+        data = re.sub(rb"/(CreationDate|ModDate) *\([^)]*\)|/ID *\[[^\]]*\]", b"", data)
+        data = re.sub(rb"<xmp:\w+Date>[^<]*</xmp:\w+Date>|uuid:[0-9a-fA-F-]+", b"", data)
+    return data
+
+
+def changed_inputs(old: Path, new: Path) -> list[str]:
+    """Files in source/ besides main.tex (figures, tables, styles) that are new or changed."""
+    changed = []
+    for path in sorted(new.rglob("*")):
+        name = path.relative_to(new)
+        if not path.is_file() or name == Path("main.tex"):
+            continue
+        before = old / name
+        if not before.is_file():
+            changed.append(f"`{name}` (new)")
+        elif comparable_bytes(before) != comparable_bytes(path):
+            changed.append(f"`{name}`")
+    return changed
+
+
+# --- diffs ----------------------------------------------------------------------------------
+
+MACRO_RE = re.compile(r"\\(?:re)?newcommand\*?\{?\\([A-Za-z]+)\}?\{((?:[^{}]|\{[^{}]*\})*)\}")
+
+
+def with_numbers_expanded(source: Path) -> str:
+    """source/main.tex with the generated number macros replaced by their values in the body.
+
+    Without this, latexdiff sees \\nSubjects in both versions and can't show that its value
+    changed. The macros come from the .tex files copied next to main.tex (reports/tables/).
+    """
+    macros: dict[str, str] = {}
+    for path in sorted(source.rglob("*.tex")):
+        if path.name != "main.tex":
+            macros.update(MACRO_RE.findall(path.read_text(errors="replace")))
+    text = (source / "main.tex").read_text(errors="replace")
+    head, marker, body = text.partition("\\begin{document}")
+    if not marker or not macros:
+        return text
+    pattern = re.compile(r"\\(" + "|".join(map(re.escape, macros)) + r")(?![A-Za-z])(\{\})?")
+    return head + marker + pattern.sub(lambda m: macros[m.group(1)], body)
+
+
+def make_diff(old: Path, new: Path, pdf: Path) -> bool:
+    """latexdiff two frozen sources into pdf (figures come from the new one)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp) / "diff"
+        shutil.copytree(new, work)
+        (Path(tmp) / "old.tex").write_text(with_numbers_expanded(old))
+        (Path(tmp) / "new.tex").write_text(with_numbers_expanded(new))
+        result = subprocess.run(
+            ["latexdiff", "old.tex", "new.tex"],
+            cwd=tmp,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            warn(f"latexdiff failed, so there is no diff:\n{result.stderr[-1500:]}")
+            return False
+        (work / "diff.tex").write_text(result.stdout)
+        compiled = subprocess.run(
+            LATEXMK + ["diff.tex"],
+            cwd=work,
+            env=clean_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        if compiled.returncode != 0:
+            warn(
+                "the marked-up diff doesn't compile, so there is no diff:\n"
+                + latex_errors(work / "diff.log")
+            )
+            return False
+        shutil.copy2(work / "diff.pdf", pdf)
+    return True
+
+
+# --- rounds ---------------------------------------------------------------------------------
+
+
+def rounds(paper: Path) -> list[Path]:
+    found = [
+        path
+        for path in (paper / "rounds").glob("v*")
+        if path.is_dir() and ROUND_RE.match(path.name)
+    ]
+    return sorted(found, key=lambda path: int(ROUND_RE.match(path.name).group(1)))
+
+
+def find_round(paper: Path, ref: str) -> Path:
+    match = re.fullmatch(r"v?0*(\d+)(?:-.*)?", ref)
+    if match:
+        for path in rounds(paper):
+            if int(ROUND_RE.match(path.name).group(1)) == int(match.group(1)):
+                return path
+    die(f"no round {ref!r} (see `make rounds`)")
+
+
+def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], cwd=PROJECT_ROOT, capture_output=True, text=True, check=check
+    )
+
+
+def in_git_repo() -> bool:
+    return (
+        shutil.which("git") is not None
+        and git("rev-parse", "--git-dir", check=False).returncode == 0
+    )
+
+
+def round_notes(
+    paper: Path,
+    name: str,
+    venue: str,
+    label: str | None,
+    tag: str | None,
+    previous: Path | None,
+    has_diff: bool,
+    changed: list[str],
+    copied: list[tuple[Path, Path]],
+    warnings: list[str],
+) -> str:
+    lines = [f"# Round {name.split('-')[0]}: {venue}" + (f" ({label})" if label else ""), ""]
+    lines.append(f"- Date: {datetime.date.today().isoformat()}")
+    lines.append(f"- Venue: `venues/{venue}.tex`")
+    if previous is None:
+        lines.append("- Previous round: none (first round, so no diff.pdf)")
+    elif has_diff:
+        lines.append(f"- Previous round: {previous.name}; `diff.pdf` marks the changes since then")
+    else:
+        lines.append(f"- Previous round: {previous.name}; making `diff.pdf` failed")
+    if tag:
+        lines.append(f"- Git tag: `{tag}` (the commit that holds this round and its source)")
+        dirty = git("status", "--porcelain", "--", "reports/figures", "reports/tables").stdout
+        if dirty.strip():
+            lines.append(
+                "- reports/figures or reports/tables had uncommitted changes; "
+                "the copies in `source/` are the record"
+            )
+    lines += ["", "## Sent to", "", "- ", "", "## Notes", "", ""]
+    if warnings:
+        lines += ["## Build warnings", ""] + [f"- {w}" for w in warnings] + [""]
+    if previous is not None:
+        lines += [f"## Files besides the text changed since {previous.name}", ""]
+        lines += [f"- {name}" for name in changed] or ["- none"]
+        lines += [""]
+    lines += ["## Files used besides the text", ""]
+    for original, frozen in copied:
+        lines.append(f"- `source/{frozen}` from `{original.relative_to(PROJECT_ROOT)}`")
+    lines += [
+        "",
+        "## Feedback",
+        "",
+        "Save what co-authors send back in `feedback/`, named `<who>-<date>.<ext>`.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def cmd_round(args: argparse.Namespace) -> None:
+    require_tools("latexmk", "latexpand", "latexdiff")
+    paper = paper_dir()
+    venue = resolve_venue(paper, args.venue)
+    label = None
+    if args.label:
+        label = re.sub(r"[^a-z0-9]+", "-", args.label.lower()).strip("-")
+    existing = rounds(paper)
+    previous = existing[-1] if existing else None
+    number = int(ROUND_RE.match(previous.name).group(1)) + 1 if previous else 1
+    name = f"v{number:02d}-{venue}" + (f"-{label}" if label else "")
+    target = paper / "rounds" / name
+
+    commit = not args.no_commit and in_git_repo()
+    tag = f"paper/{paper.name}/v{number:02d}" if commit else None
+    if tag and git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
+        die(f"git tag {tag} already exists; delete it (git tag -d {tag}) or renumber")
+
+    print(f"Freezing round {name} ...")
+    (paper / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=paper / "build") as tmp:
+        stage = Path(tmp) / name
+        copied, warnings = freeze(paper, venue, stage / "source")
+        compile_source(stage / "source", stage / "paper.pdf")
+        has_diff = False
+        changed: list[str] = []
+        if previous:
+            has_diff = make_diff(previous / "source", stage / "source", stage / "diff.pdf")
+            changed = changed_inputs(previous / "source", stage / "source")
+        (stage / "feedback").mkdir()
+        (stage / "feedback" / ".gitkeep").touch()
+        notes = round_notes(
+            paper, name, venue, label, tag, previous, has_diff, changed, copied, warnings
+        )
+        (stage / "ROUND.md").write_text(notes)
+        target.parent.mkdir(exist_ok=True)
+        shutil.move(str(stage), target)
+
+    rel = target.relative_to(PROJECT_ROOT)
+    print(f"\nRound {name} is in {rel}/")
+    print("  paper.pdf   the version to send")
+    if has_diff:
+        print(f"  diff.pdf    changes since {previous.name}")
+    print("  ROUND.md    fill in 'Sent to' and notes")
+    if changed:
+        print(
+            f"Files besides the text changed since {previous.name} (diff.pdf doesn't mark them):"
+        )
+        for name in changed:
+            print(f"  {name.replace('`', '')}")
+    for w in warnings:
+        warn(w)
+
+    if commit:
+        git("add", "-A", "--", str(paper))
+        message = f"{paper.name}: round {name}"
+        result = git("commit", "-m", message, "--", str(paper), check=False)
+        if result.returncode != 0:
+            print(result.stdout + result.stderr, file=sys.stderr)
+            die(
+                "the round is saved but not committed. Fix the problem above, then run:\n"
+                f'  git add -A {paper} && git commit -m "{message}" -- {paper} && git tag {tag}'
+            )
+        git("tag", tag)
+        print(f"\nCommitted and tagged {tag}.")
+
+
+def cmd_build(args: argparse.Namespace) -> None:
+    require_tools("latexmk")
+    paper = paper_dir()
+    venue = resolve_venue(paper, args.venue)
+    for w in build(paper, venue):
+        warn(w)
+    print(f"build/{venue}.pdf")
+
+
+def cmd_watch(args: argparse.Namespace) -> None:
+    require_tools("latexmk")
+    paper = paper_dir()
+    venue = resolve_venue(paper, args.venue)
+    os.execvp(
+        "latexmk", ["latexmk", "-pdf", "-pvc", "-interaction=nonstopmode", f"venues/{venue}.tex"]
+    )
+
+
+def cmd_diff(args: argparse.Namespace) -> None:
+    require_tools("latexmk", "latexpand", "latexdiff")
+    paper = paper_dir()
+    old = find_round(paper, args.old)
+    old_id = old.name.split("-")[0]
+    (paper / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=paper / "build") as tmp:
+        if args.new:
+            new = find_round(paper, args.new) / "source"
+            new_id = new.parent.name.split("-")[0]
+        else:
+            venue = resolve_venue(paper, args.venue)
+            new = Path(tmp) / "source"
+            freeze(paper, venue, new)
+            new_id = "draft"
+        pdf = paper / "build" / f"diff-{old_id}-{new_id}.pdf"
+        if not make_diff(old / "source", new, pdf):
+            sys.exit(1)
+    print(pdf.relative_to(paper))
+
+
+def cmd_rounds(args: argparse.Namespace) -> None:
+    paper = paper_dir()
+    found = rounds(paper)
+    if not found:
+        print("No rounds yet; cut the first with `make round`.")
+    for path in found:
+        notes = path / "ROUND.md"
+        date = ""
+        if notes.exists():
+            match = re.search(r"^- Date: (\S+)", notes.read_text(), re.M)
+            date = match.group(1) if match else ""
+        feedback = [p.name for p in (path / "feedback").glob("*") if p.name != ".gitkeep"]
+        print(f"{path.name:32} {date:12} feedback: {len(feedback)} file(s)")
+
+
+def cmd_new(args: argparse.Namespace) -> None:
+    slug = args.slug
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        die("use lowercase letters, digits and hyphens for the paper's name, e.g. aim1-main")
+    dest = PAPERS_DIR / slug
+    if dest.exists():
+        die(f"{dest} already exists")
+    shutil.copytree(TEMPLATE_DIR, dest, ignore=shutil.ignore_patterns(".DS_Store"))
+    author = "Author Name"
+    if shutil.which("git"):
+        name = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True)
+        author = name.stdout.strip() or author
+    article = dest / "venues" / "article.tex"
+    article.write_text(article.read_text().replace("AUTHOR_NAME", author))
+    print(f"Created {dest.relative_to(PROJECT_ROOT)}/")
+    print(f"  cd {dest.relative_to(PROJECT_ROOT)} && make")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="paper", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    p = sub.add_parser("new", help="create reports/papers/<slug>/ from the template")
+    p.add_argument("slug")
+    p.set_defaults(func=cmd_new)
+
+    for name, func, text in [
+        ("build", cmd_build, "build the current draft"),
+        ("watch", cmd_watch, "rebuild the draft on every save"),
+    ]:
+        p = sub.add_parser(name, help=text)
+        p.add_argument("venue", nargs="?")
+        p.set_defaults(func=func)
+
+    p = sub.add_parser("round", help="freeze the next round and commit it")
+    p.add_argument("venue", nargs="?")
+    p.add_argument("--label", help="e.g. submitted, accepted (added to the round's name)")
+    p.add_argument("--no-commit", action="store_true", help="save the round without committing")
+    p.set_defaults(func=cmd_round)
+
+    p = sub.add_parser("diff", help="mark up changes between rounds (or a round and the draft)")
+    p.add_argument("old", help="round number or name, e.g. 2, v02 or v02-jama")
+    p.add_argument("new", nargs="?", help="round to compare with (default: the current draft)")
+    p.add_argument("--venue", help="venue of the draft, when comparing with the draft")
+    p.set_defaults(func=cmd_diff)
+
+    p = sub.add_parser("rounds", help="list the rounds")
+    p.set_defaults(func=cmd_rounds)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

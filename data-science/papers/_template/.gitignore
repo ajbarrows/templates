@@ -1,0 +1,13 @@
+# Drafts are rebuilt from source; rounds/ holds every PDF that was sent around.
+build/
+# Files editors leave when they run LaTeX themselves
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.out

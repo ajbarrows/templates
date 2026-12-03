@@ -1,0 +1,11 @@
+# latexmk settings for this paper; latexmk reads this file when run in this directory.
+# LaTeX looks for \includegraphics and \input files in these directories (after this one), so
+# reports/figures/ and reports/tables/ are used in place without copies or symlinks. A figure at
+# reports/figures/aim1/effects.pdf is \includegraphics{aim1/effects}.
+# Journal class and style files (.cls, .sty, .bst) go in styles/.
+ensure_path('TEXINPUTS', './styles', '../../figures', '../../tables');
+ensure_path('BSTINPUTS', './styles');
+$pdf_mode = 1;
+set_tex_cmds('-synctex=1 %O %S');   # editors jump between the PDF and the source
+$out_dir = 'build';
+$recorder = 1;   # needed by `paper round`: build/<venue>.fls lists every file used

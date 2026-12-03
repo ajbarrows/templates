@@ -1,0 +1,40 @@
+% Venue file: the generic article layout, for drafts before you pick a journal.
+% For a journal, copy this file to venues/<journal>.tex, put the journal's .cls/.bst files in
+% styles/, and change only the preamble and front matter. The text lives in sections/ and is
+% shared by every venue.
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{lineno}
+\usepackage[hidelinks]{hyperref}
+
+% Numbers in the text, written by the pipeline to reports/tables/numbers.tex
+% (see the manual, ../README.md).
+\IfFileExists{numbers.tex}{\input{numbers}}{}
+
+\linenumbers  % so co-authors can refer to line numbers
+
+\title{Title}
+\author{AUTHOR_NAME}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/methods}
+\input{sections/results}
+\input{sections/discussion}
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\end{document}
