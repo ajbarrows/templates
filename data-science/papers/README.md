@@ -196,7 +196,10 @@ When you know the journal (say JAMA):
 4. In the `Makefile`, set `VENUE ?= jama`.
 
 The journal's sample `.tex` file shows what its front matter needs. Copy that part into the venue
-file, and don't copy its example text.
+file, and don't copy its example text. Also copy where it prints the reference list. With
+**biblatex** (`\addbibresource` or a class that loads biblatex), `\bibliography{...}` only loads
+the library: the list appears only where the venue says `\printbibliography`, usually after the
+back matter and before any appendix. With BibTeX, `\bibliography{refs}` prints it.
 
 If one venue needs different text (a shorter abstract, say), add a file for it, such as
 `sections/abstract-short.tex`, and `\input` that file in that venue only.
@@ -540,6 +543,9 @@ the extension's build and run `make watch` in a terminal.
 **`LaTeX failed in …`.** The lines shown are the first errors, as `file:line: message`, and the
 full log is in `build/<venue>.log`. Fix the source and rerun. If latexmk still complains after
 the fix, run `make clean`.
+
+**Citations work but there's no reference list.** The venue uses biblatex and has no
+`\printbibliography`. Add it where the list belongs (see [step 2](#2-set-up-the-journal)).
 
 **`File 'x.pdf' not found` for a figure.** The name is relative to `reports/figures/`: for
 `reports/figures/aim1/x.pdf` write `aim1/x`. Check that the pipeline has written the file.
