@@ -14,9 +14,9 @@ This folder holds the project's LaTeX papers. The tools here do three things:
 
 Contents:
 
+- [How to use it](#how-to-use-it): the routine on one page
 - [Words used here](#words-used-here)
 - [Requirements](#requirements)
-- [Quick start](#quick-start)
 - [What's in a paper's folder](#whats-in-a-papers-folder)
 - [Step by step](#step-by-step): [start](#1-start-a-paper) ·
   [journal](#2-set-up-the-journal) · [write](#3-write) · [figures](#4-figures) ·
@@ -31,6 +31,91 @@ Contents:
 - [Other folders: tables, styles, a bibliography elsewhere](#other-folders-tables-styles-a-bibliography-elsewhere)
 - [Editor setup](#editor-setup-vs-code-or-positron)
 - [Troubleshooting](#troubleshooting)
+
+## How to use it
+
+The whole routine in one place. The numbered sections below have the details.
+
+Everything happens in the paper's folder:
+
+```bash
+cd reports/papers/<slug>         # e.g. reports/papers/aim1-main
+```
+
+### Starting a paper (once)
+
+```bash
+make new-paper NAME=aim1-main    # from the project root; any project: reports/papers/paper new aim1-main
+```
+
+Then set up the journal (see [step 2](#2-set-up-the-journal)): its class files in `styles/`, a
+venue file in `venues/`, and `VENUE` in the `Makefile`.
+
+### Writing a version
+
+1. **Get the latest results.** Run the pipeline, or sync its outputs, so `reports/figures/`,
+   `reports/tables/` and `numbers.tex` are current.
+2. **Edit the text** in `sections/`. Title, authors and journal setup are in `venues/<venue>.tex`
+   and rarely change.
+3. **Check as you go:**
+   ```bash
+   make             # build the draft → build/<venue>.pdf
+   make watch       # or rebuild every time you save (Ctrl-C to stop)
+   ```
+   `build/` is scratch space. Look at it, never send from it.
+4. **See what you've changed since the last round** (optional):
+   ```bash
+   make diff FROM=v05     # → build/diff-v05-draft.pdf, changes in red and blue
+   ```
+
+### Sending it around
+
+```bash
+make round
+```
+
+This freezes the next round, `rounds/vNN-<venue>/`, then commits and tags it. Inside:
+
+| File | What to do with it |
+|---|---|
+| `paper.pdf` | Send it |
+| `paper.docx` | Send it to co-authors who use Word |
+| `diff.pdf` | What changed since the last round; worth sending too |
+| `ROUND.md` | Fill in **Sent to** and **Notes** |
+| `source/` | The frozen source, with only the figures it used and a `references.bib` of only the cited entries |
+| `feedback/` | Where replies go (below) |
+
+### When feedback comes back
+
+1. Save each reply in **that round's** `feedback/`, e.g.
+   `rounds/v06-<venue>/feedback/jsmith-2026-12-15.docx`.
+2. Copy their edits into `sections/` by hand. Their files are for reading; `sections/` is always
+   the master copy.
+3. Repeat from [Writing a version](#writing-a-version). The next `make round` is vNN+1, with a diff
+   against the round they read.
+
+`make rounds` lists every round and how much feedback each has.
+
+### Submitting and revising
+
+```bash
+make round LABEL=submitted       # → rounds/vNN-<venue>-submitted/
+```
+
+Upload `paper.pdf`. If the journal wants source files, upload the contents of that round's
+`source/`: one flattened `main.tex`, the figures, style files and `references.bib`.
+
+After review, `make diff FROM=<submitted round> TO=<latest round>` gives the marked-up
+manuscript reviewers ask for. Label the resubmission with `make round LABEL=r1`.
+
+### Rules worth remembering
+
+- Write only in `sections/`. In `rounds/`, edit nothing but `ROUND.md` and `feedback/`.
+- Don't copy folders to make versions: `make round` is the version.
+- Moving to another journal: a new venue file and `VENUE` in the `Makefile`
+  ([step 13](#13-move-to-another-journal)). Round numbering continues.
+- When something breaks, the error gives the file and line; see
+  [Troubleshooting](#troubleshooting).
 
 ## Words used here
 
@@ -52,19 +137,6 @@ Word versions; without it, rounds have no `paper.docx`. To check:
 
 ```bash
 latexmk -v && latexpand --version && latexdiff --version && python3 --version && pandoc --version
-```
-
-## Quick start
-
-```bash
-make new-paper NAME=aim1-main        # from the project root (or: reports/papers/paper new aim1-main)
-cd reports/papers/aim1-main
-make                                 # build the draft: build/article.pdf
-# ... write in sections/, run the pipeline ...
-make round                           # freeze v01 to send around (commits and tags it)
-# ... merge feedback ...
-make round                           # v02, with diff.pdf showing the changes since v01
-make round LABEL=submitted           # the version you submit
 ```
 
 ## What's in a paper's folder
