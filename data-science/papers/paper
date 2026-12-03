@@ -178,35 +178,42 @@ def frozen_name(paper: Path, path: Path, roots: list[Path]) -> Path | None:
     return None
 
 
-def write_cited_bib(paper: Path, venue: str, dest: Path, paths: dict[str, list[Path]]) -> None:
-    """For biblatex: write only the cited entries, under the bibliography's own file name.
+REFERENCES = "references.bib"
 
-    A whole reference-manager library would make every round large; biber extracts the cited
-    entries from the build's .bcf, finding the .bib files the way the build did (BIBINPUTS).
-    """
-    bcf = paper / "build" / f"{venue}.bcf"
-    pattern = r"<bcf:datasource[^>]*type=\"file\"[^>]*>([^<]+)</bcf:datasource>"
-    names = list(dict.fromkeys(Path(n).name for n in re.findall(pattern, bcf.read_text())))
-    if not names:
-        return
-    require_tools("biber")
+
+def bib_env(paths: dict[str, list[Path]]) -> dict:
+    """The environment with latexmkrc's BIBINPUTS folders, as the build saw them."""
     env = dict(os.environ)
     if paths.get("BIBINPUTS"):
         extra = os.pathsep.join(str(p) for p in paths["BIBINPUTS"])
         env["BIBINPUTS"] = extra + os.pathsep + env.get("BIBINPUTS", "")
+    return env
+
+
+def biblatex_sources(paper: Path, venue: str) -> list[str]:
+    """The .bib files a biblatex build read, as named in the document."""
+    bcf = paper / "build" / f"{venue}.bcf"
+    pattern = r"<bcf:datasource[^>]*type=\"file\"[^>]*>([^<]+)</bcf:datasource>"
+    return list(dict.fromkeys(Path(n).name for n in re.findall(pattern, bcf.read_text())))
+
+
+def write_cited_biblatex(paper: Path, venue: str, out: Path, paths: dict[str, list[Path]]) -> None:
+    """biblatex: biber writes the entries the build cited (from its .bcf) to out."""
+    require_tools("biber")
+    bcf = paper / "build" / f"{venue}.bcf"
     with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run(
             [
                 "biber",
                 "--output-format=bibtex",
-                f"--output-file={dest / names[0]}",
+                f"--output-file={out}",
                 f"--logfile={Path(tmp) / 'biber'}",
                 "--input-directory",
                 str(paper / "build"),
                 str(bcf),
             ],
             cwd=paper,
-            env=env,
+            env=bib_env(paths),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -214,8 +221,99 @@ def write_cited_bib(paper: Path, venue: str, dest: Path, paths: dict[str, list[P
     if result.returncode != 0:
         errors = [line for line in result.stdout.splitlines() if "ERROR" in line]
         die("biber couldn't extract the cited references:\n" + "\n".join(errors[:10]))
-    for name in names[1:]:  # every entry is in the first file; the others just need to exist
-        (dest / name).write_text("")
+
+
+def bib_entries(text: str) -> list[tuple[str, str, str]]:
+    """(type, key, text) of each brace-delimited @entry in a .bib file."""
+    entries = []
+    end = 0
+    for match in re.finditer(r"@(\w+)\s*\{", text):
+        if match.start() < end:
+            continue  # an @ inside the previous entry
+        depth, i = 0, match.end() - 1
+        while i < len(text):
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            if depth == 0:
+                break
+            i += 1
+        end = i + 1
+        body = text[match.start() : end]
+        key = body[match.end() - match.start() :].split(",", 1)[0].strip()
+        entries.append((match.group(1).lower(), key, body))
+    return entries
+
+
+def find_bib(name: str, paper: Path, paths: dict[str, list[Path]]) -> Path | None:
+    name = name if name.endswith(".bib") else f"{name}.bib"
+    for folder in [paper, *paths.get("BIBINPUTS", [])]:
+        if (folder / name).is_file():
+            return folder / name
+    found = subprocess.run(
+        ["kpsewhich", name], cwd=paper, env=bib_env(paths), capture_output=True, text=True
+    ).stdout.strip()
+    return Path(found) if found else None
+
+
+def write_cited_bibtex(paper: Path, venue: str, out: Path, paths: dict[str, list[Path]]) -> int:
+    """BibTeX: copy the cited entries (from the .aux files) out of the .bib files the build used.
+
+    Returns how many entries were cited but not found.
+    """
+    cited: set[str] = set()
+    bib_names: list[str] = []
+    for aux in (paper / "build").rglob("*.aux"):
+        text = aux.read_text(errors="replace")
+        for keys in re.findall(r"\\citation\{([^}]*)\}", text):
+            cited.update(k.strip() for k in keys.split(","))
+        for names in re.findall(r"\\bibdata\{([^}]*)\}", text):
+            bib_names += [n.strip() for n in names.split(",")]
+    entries: list[tuple[str, str, str]] = []
+    for name in dict.fromkeys(bib_names):
+        path = find_bib(name, paper, paths)
+        if path is None:
+            die(f"can't find {name}.bib to copy the cited references from")
+        entries += bib_entries(path.read_text(errors="replace"))
+    by_key = {key.lower(): (kind, key, body) for kind, key, body in entries}
+    wanted = set(by_key) if "*" in cited else {key.lower() for key in cited}
+    for key in list(wanted):  # crossref parents are needed too
+        if key in by_key:
+            parent = re.search(r"crossref\s*=\s*[{\"]([^}\"]+)", by_key[key][2], re.I)
+            if parent:
+                wanted.add(parent.group(1).lower())
+    keep = [
+        body
+        for kind, key, body in entries
+        if kind in ("string", "preamble") or key.lower() in wanted
+    ]
+    out.write_text("\n\n".join(keep) + "\n")
+    return len(wanted - set(by_key))
+
+
+def use_references_bib(text: str) -> str | None:
+    """main.tex pointed at references.bib instead of the library, or None if it names none.
+
+    (A class file that loads the bibliography itself can't be redirected.)
+    """
+    count = 0
+
+    def bibliography(match: re.Match) -> str:
+        nonlocal count
+        count += 1
+        return "\\bibliography{references}"
+
+    def resource(match: re.Match) -> str:
+        nonlocal count
+        count += 1
+        return "\\addbibresource{references.bib}" if count == 1 else ""
+
+    text = re.sub(r"\\bibliography\{[^}]*\}", bibliography, text)
+    text = re.sub(r"\\addbibresource(\[[^\]]*\])?\{[^}]*\}", resource, text)
+    return text if count else None
+
+
+def count_bib_entries(path: Path) -> int:
+    entries = bib_entries(path.read_text(errors="replace"))
+    return sum(kind not in ("string", "preamble", "comment") for kind, _, _ in entries)
 
 
 def latexpand(cwd: Path, main: Path, bbl: Path | None = None) -> str:
@@ -233,6 +331,8 @@ def latexpand(cwd: Path, main: Path, bbl: Path | None = None) -> str:
 def freeze(paper: Path, venue: str, dest: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
     """Build the draft and write a self-contained, flattened copy of it to dest/.
 
+    The copy's bibliography is dest/references.bib, holding only the cited entries, so neither
+    the copy nor a submission depends on a whole reference-manager library.
     Returns the copied files (original, name in dest) and the build warnings.
     """
     warnings = build(paper, venue)
@@ -253,14 +353,8 @@ def freeze(paper: Path, venue: str, dest: Path) -> tuple[list[tuple[Path, Path]]
         shutil.copy2(path, dest / name)
         copied.append((path, name))
 
-    # biblatex reads <jobname>.bbl and runs biber on the .bib files, so source/ gets both (the
-    # .bib cut down to the cited entries); BibTeX's .bbl is inlined into main.tex instead.
     bbl = paper / "build" / f"{venue}.bbl"
     biblatex = (paper / "build" / f"{venue}.bcf").exists()
-    if biblatex:
-        write_cited_bib(paper, venue, dest, paths)
-        if bbl.exists():
-            shutil.copy2(bbl, dest / "main.bbl")
 
     # Pass 1 inlines the paper's own files (sections/, venues/) and the bibliography; pass 2,
     # run inside dest/, inlines the generated tables and numbers copied there, which latexpand
@@ -269,6 +363,28 @@ def freeze(paper: Path, venue: str, dest: Path) -> tuple[list[tuple[Path, Path]]
     use_bbl = bbl if bbl.exists() and not biblatex else None
     main.write_text(latexpand(paper, Path("venues") / f"{venue}.tex", use_bbl))
     main.write_text(latexpand(dest, Path("main.tex")))
+
+    # references.bib: the cited entries only. biblatex compiles from it (main.tex is pointed at
+    # it, and its .bbl comes along); with BibTeX the .bbl is already inlined in main.tex, and
+    # references.bib is the standalone copy journals ask for.
+    if biblatex:
+        sources = biblatex_sources(paper, venue)
+        if sources:
+            redirected = use_references_bib(main.read_text())
+            names = [REFERENCES] if redirected is not None else sources
+            write_cited_biblatex(paper, venue, dest / names[0], paths)
+            if redirected is not None:
+                main.write_text(redirected)
+            else:  # the class names the files: keep their names (all entries in the first)
+                shutil.copy2(dest / names[0], dest / REFERENCES)
+                for name in names[1:]:
+                    (dest / name).write_text("")
+        if bbl.exists():
+            shutil.copy2(bbl, dest / "main.bbl")
+    elif bbl.exists():
+        missing = write_cited_bibtex(paper, venue, dest / REFERENCES, paths)
+        if missing:
+            warnings.append(f"{missing} cited key(s) not in the .bib files")
     return copied, warnings
 
 
@@ -322,7 +438,10 @@ def make_docx(source: Path, paper: Path, docx: Path) -> bool:
     dirs = ["."]
     for group in re.findall(r"\\graphicspath\{((?:\{[^{}]*\})+)\}", text):
         dirs += [d.rstrip("/") or "." for d in re.findall(r"\{([^{}]*)\}", group)]
-    bibs = sorted(source.glob("*.bib")) or sorted(paper.glob("*.bib"))
+    if (source / REFERENCES).is_file():
+        bibs = [source / REFERENCES]
+    else:
+        bibs = sorted(source.glob("*.bib")) or sorted(paper.glob("*.bib"))
     csls = sorted(paper.glob("*.csl"))
     cmd = ["pandoc", "-f", "latex", "-t", "docx", "--standalone", "-o", str(docx)]
     cmd.append("--resource-path=" + os.pathsep.join(dict.fromkeys(dirs)))
@@ -466,6 +585,7 @@ def round_notes(
     previous: Path | None,
     has_diff: bool,
     has_docx: bool,
+    refs: int | None,
     changed: list[str],
     copied: list[tuple[Path, Path]],
     warnings: list[str],
@@ -481,6 +601,10 @@ def round_notes(
         lines.append(f"- Previous round: {previous.name}; making `diff.pdf` failed")
     if has_docx:
         lines.append("- `paper.docx`: a Word conversion of the same source, for Word users")
+    if refs is not None:
+        lines.append(
+            f"- `source/references.bib`: the {refs} references the paper cites, and no others"
+        )
     lines.append(f"- Analysis code: {code_version()}")
     if tag:
         lines.append(f"- Git tag: `{tag}` (the commit that holds this round and its source)")
@@ -532,6 +656,8 @@ def cmd_round(args: argparse.Namespace) -> None:
         copied, warnings = freeze(paper, venue, stage / "source")
         compile_source(stage / "source", stage / "paper.pdf")
         has_docx = make_docx(stage / "source", paper, stage / "paper.docx")
+        bib = stage / "source" / REFERENCES
+        refs = count_bib_entries(bib) if bib.is_file() else None
         has_diff = False
         changed: list[str] = []
         if previous:
@@ -548,6 +674,7 @@ def cmd_round(args: argparse.Namespace) -> None:
             previous,
             has_diff,
             has_docx,
+            refs,
             changed,
             copied,
             warnings,
@@ -561,6 +688,8 @@ def cmd_round(args: argparse.Namespace) -> None:
     print("  paper.pdf   the version to send")
     if has_docx:
         print("  paper.docx  the same, converted to Word")
+    if refs is not None:
+        print(f"  source/references.bib  the {refs} cited references only")
     if has_diff:
         print(f"  diff.pdf    changes since {previous.name}")
     print("  ROUND.md    fill in 'Sent to' and notes")

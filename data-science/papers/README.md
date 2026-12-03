@@ -283,6 +283,14 @@ which is useful for checking the conversion.
 When co-authors send back an edited `.docx`, merge their changes into `sections/` by hand. The
 Word file is a copy for reading, not a source.
 
+#### Bibliography in a round
+
+Every round's `source/` has `references.bib`, a fixed copy of just the entries the paper cites,
+taken from your library when the round was cut. With biblatex the frozen `main.tex` points at it,
+so the round compiles without your library; with BibTeX the formatted bibliography is already in
+`main.tex`, and `references.bib` is the standalone file journals ask for. Later changes to your
+library don't touch it. `ROUND.md` says how many references it holds.
+
 ### 9. Collect feedback
 
 Save whatever comes back in **that round's** `feedback/` folder, named `<who>-<date>.<ext>`:
@@ -316,7 +324,8 @@ make round LABEL=submitted     # rounds/v05-jama-submitted/
 ```
 
 Upload `paper.pdf` and the contents of `source/`. The flattened `main.tex` is the single-file
-source that most journals and arXiv ask for, and the figures are next to it.
+source that most journals and arXiv ask for, with the figures and `references.bib` (cited entries
+only) next to it.
 
 ### 12. Revise after review
 
@@ -417,16 +426,18 @@ it is all it takes:
 ```perl
 # generated tables kept in reports/supplement/ instead of reports/tables/
 ensure_path('TEXINPUTS', './styles', '../../figures', '../../supplement');
-# a reference manager's export outside the project (biblatex/biber or BibTeX)
-ensure_path('BIBINPUTS', "$ENV{HOME}/Zotero/export");
+# a reference manager's export outside the project, e.g. ~/zotero.bib (biblatex or BibTeX).
+# Both lines: ensure_path tells biber/bibtex, @BIBINPUTS tells latexmk, which otherwise
+# decides the .bib is missing and silently skips the bibliography.
+ensure_path('BIBINPUTS', "$ENV{HOME}");
+push @BIBINPUTS, "$ENV{HOME}";
 ```
 
 Paths are relative to the paper's folder; use double quotes for `$ENV{HOME}`. Files in these
 folders are named by their path inside the folder, as in step 4.
 
-With biblatex, a round's `source/` gets a `.bib` holding only the entries the paper cites,
-extracted by biber under the bibliography's own name (`zotero.bib`, say), so a whole library
-doesn't end up in every round.
+While you draft, cite anything in the library. A round doesn't depend on it: see
+[Bibliography in a round](#bibliography-in-a-round).
 
 ## Editor setup (VS Code or Positron)
 
@@ -490,8 +501,11 @@ The next `make round` reuses the number.
 constructs, such as complex tables or unusual macros. The round itself is fine. Send `paper.pdf`
 alone, or try `make diff` between other rounds.
 
-**biblatex: every citation undefined.** biber didn't find the `.bib`. Check the path in
-`latexmkrc`'s `BIBINPUTS` and look for `ERROR` in `build/<venue>.blg`.
+**Every citation undefined.** The bibliography wasn't processed. If `build/<venue>.blg` doesn't
+exist, latexmk skipped it because it couldn't find the `.bib`: a `.bib` outside the paper needs
+both the `ensure_path('BIBINPUTS', ...)` and the `push @BIBINPUTS, ...` line in `latexmkrc` (see
+[Other folders](#other-folders-tables-styles-a-bibliography-elsewhere)). If the `.blg` exists,
+look for `ERROR` in it.
 
 **biber: `extracting arm64 binary with lipo failed`.** TeX Live 2026's universal `biber` calls
 `lipo -extract_family`, which newer macOS versions don't accept. Extract the Apple Silicon binary
