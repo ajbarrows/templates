@@ -6,7 +6,7 @@ resources:
 ---
 
 The project's Kedro pipeline, exported with `kedro viz build` (structure only; no data previews).
-Rebuild it with `make viz-build` from the project root; `make render` and `make deploy` do this
+Rebuild it with `make viz-build` from the project root; `make render` does this
 automatically.
 
 ```{=html}

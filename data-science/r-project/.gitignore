@@ -59,8 +59,9 @@ data/**
 !data/**/.gitkeep
 
 # Quarto
-quarto/_site/
-quarto/.quarto/
+reports/quarto/_site/
+reports/quarto/.quarto/
+reports/exports/
 
 # Local AI agent policy (see AGENTS.md)
 AGENTS.local.md

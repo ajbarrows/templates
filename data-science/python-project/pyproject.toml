@@ -18,7 +18,6 @@ dev = [
     "pre-commit",
     "nbstripout",
     "ipykernel",
-    "marimo",
 ]
 
 [tool.hatch.build.targets.wheel]

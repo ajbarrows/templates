@@ -22,6 +22,6 @@ are instructions, not enforcement; what protects the data is where the agent run
 
 - Data-use agreements still apply: don't let a trusted agent read data its agreement rules out
 - Never commit data files
-- Never publish (`quarto/deploy`, `make deploy`) unless explicitly asked
+- Never publish the rendered site unless explicitly asked
 
 Agents not listed above follow AGENTS.md in full.

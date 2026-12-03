@@ -1,9 +1,9 @@
 # R-side project configuration.
 # Uses the 'here' package to locate the project root via .git or .here.
-# Install with: install.packages("here")
+# "here" is installed in the container (container/packages.R).
 
 if (!requireNamespace("here", quietly = TRUE)) {
-  stop("Install 'here': install.packages('here')", call. = FALSE)
+  stop("Run R through container/run; 'here' is installed there", call. = FALSE)
 }
 
 PROJ_ROOT          <- here::here()
@@ -15,3 +15,4 @@ EXTERNAL_DATA_DIR  <- here::here("data", "external")
 MODELS_DIR         <- here::here("models")
 REPORTS_DIR        <- here::here("reports")
 FIGURES_DIR        <- here::here("reports", "figures")
+TABLES_DIR         <- here::here("reports", "tables")  # tables and numbers.tex for papers

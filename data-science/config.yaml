@@ -7,14 +7,11 @@ author:
 
 python:
   use_kedro: true   # --lang python uses the Kedro template; override with --kedro / --no-kedro
+  with_r: false     # add the R container to Python projects; override with --r / --no-r
 
+# R always runs in a container (Docker or Apptainer) built from this Rocker image.
 r:
-  use_renv: true
-  use_targets: false
-  license: MIT
-
-python_r:
-  use_renv: true
+  base_image: rocker/r-ver:4.6.2
 
 quarto:
   use_quarto: true
@@ -23,10 +20,3 @@ quarto:
 # assistants/README.md). Every project gets AGENTS.md regardless.
 assistants:
   - claude
-
-# Quarto site deployment (rsync over SSH). Each project deploys to
-# <base_path>/<name>/, served at <base_url>/<name>/.
-deploy:
-  ssh_host: "w3"   # alias from ~/.ssh/config
-  base_path: "/users/a/j/ajbarrow/www-root/assets/uvm_internal"  # e.g. /var/www/html/projects
-  base_url: "https://ajbarrow.w3.uvm.edu/assets/uvm_internal/"   # e.g. https://example.edu/projects

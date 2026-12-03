@@ -4,13 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-This repo contains PhD project templates — scaffolding scripts for bootstrapping new research projects. There are four project templates:
+This repo contains PhD project templates — scaffolding scripts for bootstrapping new research projects. The templates and shared components:
 
 - **kedro-project/** — Kedro project template; the default for `--lang python` (`config.yaml` → `python.use_kedro`)
 - **python-project/** — Python data science project template without Kedro (uses `uv` and `hatch`)
-- **r-project/** — R data project template (uses `renv`, optionally `targets`)
-- **python-r-project/** — Python-primary project with R support (uses `uv` + `renv`, side-by-side)
-- **quarto-site/** — Quarto website template (added automatically to all project types)
+- **r-project/** — R data project template; R runs in the container from `r-container/`
+- **r-container/** — Rocker-based R container (Docker or Apptainer), added to every R project and to Python projects with `--r`
+- **quarto-site/** — Quarto progress-site template (added to all project types as `reports/quarto/`)
+- **papers/** — LaTeX paper kit (added to all project types as `reports/papers/`)
 
 These are **templates**, not active projects. Changes here affect the starting point of future projects.
 
@@ -22,9 +23,9 @@ The preferred way to create new projects:
 ./create my-project --lang python          # creates in default_project_dir from config.yaml (Kedro by default)
 ./create my-project --lang python --no-kedro   # plain Python template
 ./create my-project --lang r               # R project
-./create my-project --lang python-r        # Python-primary with R support
+./create my-project --lang python --r     # Python (Kedro) plus the R container
 ./create my-project --lang python --dir /tmp  # override target directory
-./create my-project --lang python --no-quarto  # skip Quarto site
+./create my-project --lang python --no-quarto  # skip Quarto progress site
 ```
 
 `../install` symlinks `create` to `~/.local/bin/new-project` so it runs from any directory. `create` locates the templates via `Path(__file__).resolve()`, so it has to keep working when called through a symlink.
@@ -33,16 +34,18 @@ Requires PyYAML. If it isn't importable, `create` re-runs itself via `uv run --n
 
 ### `config.yaml` — shared configuration
 
-Controls defaults for both templates: `default_project_dir`, `default_remote` (for git), author info, and language-specific options (Python version, renv/targets for R). Edit this file to customize your setup.
+Controls defaults for both templates: `default_project_dir`, `default_remote` (for git), author info, and language-specific options (Kedro and R-container defaults for Python, the Rocker base image for R). Edit this file to customize your setup.
 
 ### What it does
 
 1. Copies the language template to `<target_dir>/<name>/` (`kedro-project/` for `--lang python` unless `--no-kedro`)
-2. Runs language-specific initialization (module rename + `uv sync` for Python; `.Rproj` rename + optional `renv::init()` for R)
-3. Copies `quarto-site/` → `<target_dir>/<name>/quarto/` (merging into the Kedro template's `quarto/pipeline/`) and substitutes `project_name`, `author_name`, and `project_github_url` tokens throughout; for Kedro projects it uncomments the Pipeline navbar entry
-4. Initializes a git repo and sets remote from config
+2. Runs language-specific initialization (module rename + `uv sync` for Python; placeholder substitution for R)
+3. For R projects, and Python projects with `--r`: copies `r-container/` → `container/` (plus `r-project/R/` into Python projects), sets the base image from `config.yaml` → `r.base_image`, and inserts `r-container/SECTION.md` into `AGENTS.md` and `README.md`
+4. Copies `quarto-site/` → `<target_dir>/<name>/reports/quarto/` (merging into the Kedro template's `reports/quarto/pipeline/`) and substitutes `project_name`, `author_name`, and `project_github_url` tokens throughout; for Kedro projects it uncomments the Pipeline navbar entry
+5. Copies `papers/` → `<target_dir>/<name>/reports/papers/` (every project type, not optional)
+6. Initializes a git repo and sets remote from config
 
-The standalone scripts (`python-project/init.sh`, `r-project/init.sh`) still work independently.
+The standalone script `python-project/init.sh` still works independently.
 
 ## Python Template
 
@@ -70,13 +73,13 @@ make clean     # remove __pycache__, .ruff_cache, .pytest_cache, etc.
 `kedro-project/` is a Kedro 1.x project (`kedro new --tools test,data`) adapted to this repo:
 
 - **Kedro-owned files, kept exactly as generated:** `src/project_name/{__init__,__main__,settings,pipeline_registry}.py`, `src/project_name/pipelines/__init__.py`, `tests/test_run.py`, `tests/pipelines/__init__.py`, `conf/README.md`. They're excluded from ruff (`extend-exclude`) so they stay verbatim and `kedro-diff` output applies cleanly. `catalog.yml` keeps Kedro's header plus commented examples.
-- **Changed from `kedro new`:** `data/{raw,interim,processed,external}` instead of `01_raw…08_reporting`; hatchling + `[dependency-groups]` instead of setuptools + `requirements.txt`; ruff settings match the other templates; marimo + ipykernel instead of jupyterlab; Kedro's `.gitignore` rules merged into the template's; no `conf/logging.yml`.
-- **Added:** `AGENTS.md`, `AGENTS.local.md.example`, pre-commit, `Makefile`, `notebooks/explore.py`, `quarto/pipeline/index.qmd` (embeds the Kedro-Viz export from `make viz-build`).
+- **Changed from `kedro new`:** `data/{raw,interim,processed,external}` instead of `01_raw…08_reporting`; hatchling + `[dependency-groups]` instead of setuptools + `requirements.txt`; ruff settings match the other templates; ipykernel and nbstripout in the dev group (notebooks are edited in VS Code); Kedro's `.gitignore` rules merged into the template's; no `conf/logging.yml`.
+- **Added:** `AGENTS.md`, `AGENTS.local.md.example`, pre-commit, `Makefile`, `reports/quarto/pipeline/index.qmd` (embeds the Kedro-Viz export from `make viz-build`).
 - `create` substitutions: `[project] name` and `[tool.kedro] project_name` get the project name; `package_name`, `src/project_name`, isort and `AGENTS.md` get the module name.
 
 Maintenance scripts (data-science root):
 - `./kedro-diff [<old>] <new>` — diffs `kedro new` output between two Kedro versions (default old: the template's `kedro_init_version`)
-- `./check-kedro [--keep]` — creates a scratch Kedro project and checks tests, lint, `kedro run` on synthetic data, the notebook, the Kedro-Viz export and the Quarto render
+- `./check-kedro [--keep]` — creates a scratch Kedro project and checks tests, lint, `kedro run` on synthetic data, the `kedro.ipython` extension, the Kedro-Viz export, the Quarto render and a page export, and a paper (two rounds, a diff, numbers from a Kedro node)
 
 The upgrade procedure is in `README.md` → "Updating Kedro". Run commands with `KEDRO_DISABLE_TELEMETRY=1` outside a project (e.g. `uvx kedro new`); inside a project Kedro asks for consent on first run and stores it in the gitignored `.telemetry`.
 
@@ -87,49 +90,42 @@ Projects stay LLM-agnostic: nothing assistant-specific is committed to a new pro
 - Each project template has `AGENTS.md` (data rules, structure, commands — no tool names) and `AGENTS.local.md.example`. `AGENTS.local.md` is gitignored; it lets a user trust named, locally running agents on one machine.
 - `assistants/<name>/` holds per-assistant files; `create`'s `ASSISTANT_FILES` maps them to project paths, and `setup_assistants` copies them for each name in `config.yaml` → `assistants` and lists them in `.git/info/exclude`.
 - Claude: `assistants/claude/settings.local.json` → `.claude/settings.local.json` with `Read(...)` deny rules for `data/`, `conf/local/`, notebook outputs and data extensions, plus `sandbox.enabled` so the same paths are blocked for scripts. No `CLAUDE.md` is created: Claude Code reads `AGENTS.md` natively, and a `CLAUDE.md`/`CLAUDE.local.md` would stop that. `.claudeignore` has no effect in Claude Code, so templates don't ship it.
-- When adding a protected path or data extension, update the template `AGENTS.md` files, `assistants/claude/settings.local.json` and `BLOCKED_EXT` in `quarto-site/deploy`.
+- When adding a protected path or data extension, update the template `AGENTS.md` files and `assistants/claude/settings.local.json`.
 
 ## Notebooks
 
-All Python templates ship marimo and Jupyter side by side: `marimo` and `ipykernel` in the dev group, `make nb` / `make nb-check`, `notebooks/explore.py` starter (`project_name` substituted by `create`), `__marimo__/` gitignored (and denied in the Claude settings), nbstripout for `.ipynb`.
+Python templates use Jupyter notebooks edited in VS Code: `ipykernel` and `nbstripout` in the dev group (no JupyterLab), nbstripout strips outputs on commit, and `notebooks/*.ipynb` is denied in the Claude settings. `notebooks/` ships empty. Kedro projects use Kedro's Jupyter integration: `make kernel` runs `kedro jupyter setup` (a `kedro_<package>` kernel, shown in VS Code as "Kedro (<package>)", that loads `kedro.ipython`).
 
 ## R Template
 
-The r-project/ directory contains the visible file structure that is copied directly (like the Python template):
+`r-project/` is copied directly. There's no `.Rproj`, `renv` or host R: all R code runs in the container.
 
-- `project_name.Rproj` — placeholder renamed to `{project_name}.Rproj` on init
-- `R/load_data.R` — data loading entry point
-- `data/{raw,processed}/`, `reports/figures/`, `models/`, `notebooks/` — tracked via `.gitkeep`
-- `.gitignore` — R-appropriate ignores (history, session data, renv, data/models)
-- `README.md` — `project_name` placeholder substituted on init
+- `R/config.R` — path constants via `here::here()`; `R/load_data.R` — data loading entry point
+- `data/{raw,interim,processed,external}/`, `reports/figures/`, `models/`, `notebooks/` — tracked via `.gitkeep`
+- `AGENTS.md` and `README.md` hold an `R_SECTION` line that `create` replaces with `r-container/SECTION.md`
 
-### Initialization
+## R Container
 
-`./init.sh <project-name> [use_renv]` renames `project_name.Rproj`, updates the README, and optionally runs `renv::init()`.
+All R code runs in a container built from a Rocker image, never with a locally installed R. `r-container/` becomes the project's `container/`:
 
-## Python+R Template
+- `Dockerfile` and `apptainer.def` — same base image (`ROCKER_IMAGE`, substituted from `config.yaml` → `r.base_image`); both run `install.sh`, so there's one list of dependencies
+- `install.sh` — system libraries (apt) and an optional Quarto install; then runs `packages.R`
+- `packages.R` — R packages; fails the build if any didn't install. Versioned Rocker images install from a dated Posit Package Manager snapshot, so the image tag pins package versions (no `renv`)
+- `run` — `container/run [cmd...]` (default `R`; `--build` to rebuild). Engine: `R_CONTAINER_ENGINE`, else Apptainer if installed, else Docker. Images are tagged (Docker) or named (`r-<hash>.sif`, gitignored) by a checksum of the build files, so they rebuild automatically when those change, and older ones are removed. The project is mounted at its own path so paths and `here::here()` match the host; Docker runs as the calling user, Apptainer with `--cleanenv --no-home` so host R libraries don't leak in
+- `create` substitutes the image name (`<project>-r`) in `run`
 
-`python-r-project/` is a Python-primary project with R available as a peer environment.
-
-- Python: `uv`, `hatch`, `pyproject.toml`, same package/config/test structure as the Python template
-- R: `R/config.R` mirrors `config.py` path constants using the `here` package; `R/load_data.R` is the data entry point; `.Rprofile` activates `renv` automatically
-- Makefile: same Python targets plus `make r-restore` for `renv::restore()`
-- `.gitignore`: combined Python + R ignores; `renv/library/` excluded, `renv.lock` tracked
-- `config.yaml` → `python_r.use_renv` controls whether `renv::init()` runs on creation
-
-Workflow: Python processes data → saves to `data/processed/` → R reads for statistical analysis → figures saved to `reports/figures/` → Quarto picks them up via `quarto/figures/` symlink.
+Python projects with `--r` (default `config.yaml` → `python.with_r`) get `container/`, `R/` and a `.Renviron` gitignore entry. Python and R exchange data through files in `data/processed/`.
 
 ## Quarto Template
 
-`quarto-site/` is copied into every new project as `quarto/`. It is a Quarto website with three sections:
+`quarto-site/` is copied into every new project as `reports/quarto/`. It is a Quarto website used only for progress updates:
 
-- **progress/** — Listing of `.qmd` progress reports; add new files and they appear automatically
-- **presentations/** — Grid listing of RevealJS talks; each talk lives in `presentations/<slug>/index.qmd` with `format: revealjs`
-- **papers/** — Two-level listing of journal articles and preprints:
-  - `papers/index.qmd` → one row per paper (reads `*/index.qmd`)
-  - `papers/<slug>/index.qmd` → paper overview page; embeds a sub-listing of version files in the same directory
-  - `papers/<slug>/<version>.qmd` → individual version files (any name, e.g. `v1-draft.qmd`, `v2-submitted.qmd`); title may change between versions; categories encode both version tag (`v1`, `v2`) and status (`draft`, `submitted`, …)
-- **abstracts/** — Table listing of conference abstracts; each entry lives in `abstracts/<slug>/index.qmd`
+- **progress/** — dated `.qmd` progress updates (`progress/<YYYY-MM-DD>-<slug>.qmd`); listed automatically in the sidebar
+- **pipeline/** — Kedro projects only: shipped by `kedro-project/reports/quarto/pipeline/`, embeds the Kedro-Viz export
+
+Papers live in `reports/papers/` (below), not in the Quarto site.
+
+`create` symlinks `reports/quarto/figures` → `../figures` so progress updates can use `../figures/<name>.png`.
 
 ### Placeholder tokens (substituted by `create`)
 
@@ -141,93 +137,23 @@ Workflow: Python processes data → saves to `data/processed/` → R reads for s
 
 ### Key files
 
-- `_quarto.yml` — site config, navbar, format defaults; holds the project-wide `author:` default (top-level key, applied to all documents) and commented collaborator profile blocks for copy-paste
+- `_quarto.yml` — site config, navbar, format defaults; holds the project-wide `author:` default (top-level key, applied to all documents)
 - `styles.css` — minimal custom CSS
-- `new` — scaffolds content: `./new paper|presentation|abstract|progress <slug>`. The template ships with no example content; `new` is the single source of starter files.
-- `deploy` — renders the site and rsyncs `_site/` over SSH to the Apache server (see below)
-- `_deploy.conf` — per-project deploy settings (`PROJECT`, `SSH_HOST`, `REMOTE_DIR`, `SITE_URL`), written by `create` from `config.yaml` → `deploy:`
+- `new` — `./new <slug>` scaffolds a dated progress update. The template ships with no example content; `new` is the single source of starter files.
+- `export.py` — exports one page as a standalone, self-contained HTML file to `reports/exports/` (gitignored in every template; `make export PAGE=...` in Python templates). It renders a copy of the page in a temporary symlink mirror of the project with no `_quarto.yml`, merging the site's `format.html` and `author` into the page's front matter. It's a uv script with PEP 723 inline metadata (PyYAML), so it doesn't depend on the project's environment; it sets `QUARTO_PYTHON` to `.venv/bin/python` only if that exists. It derives the project root as `reports/quarto/../..`, so the site must stay at `reports/quarto/`. It contains no placeholder tokens (`create` only substitutes `.qmd/.yml/.css` files anyway).
 
-### Author metadata
+To preview: `make preview` from the project root (Python/Kedro), or `quarto preview reports/quarto`.
 
-Two-level default system — no `author:` field needed in individual version files:
+## Papers (`papers/`)
 
-- **`_quarto.yml` top-level `author:`** — project-wide default; applies to every document that doesn't override it. Covers solo papers automatically.
-- **`papers/<slug>/_metadata.yaml`** — paper-specific author list; overrides the global default for every version file in that directory. Create this file when a paper has co-authors.
+Copied into every project as `reports/papers/`. The user's workflow: one paper per folder, text in `sections/`, one wrapper per journal in `venues/`, and every version sent to co-authors frozen as a numbered round. A round is the unit of versioning: several rounds go out per venue, and a submission is a round with a label.
 
-Collaborator profile blocks are kept as comments in `_quarto.yml` for copy-paste into a paper's `_metadata.yaml`. When the author list changes between versions (rare), override `author:` in that specific version file's frontmatter.
-
-To preview: `cd quarto && quarto preview`
-
-### Collaborator DOCX workflow
-
-`papers/collab` is a script for the send-DOCX-get-tracked-changes review cycle:
-
-```bash
-# 1. Render a version to DOCX and save as the baseline
-papers/collab export my-paper v1-draft
-
-# 2. Send papers/my-paper/collab/baseline.docx to collaborators.
-#    When they return it with tracked changes, save as:
-#    papers/my-paper/collab/returned.docx
-
-# 3. Review changes (word-diff + annotated _review.md)
-papers/collab review my-paper
-```
-
-The `review` command produces:
-- A word-diff printed to the terminal (git word-diff or plain diff)
-- `collab/_review.md` — full annotated version with `[text]{.insertion}` / `[text]{.deletion}` markup
-
-Apply desired changes manually to the `.qmd` source; the `.qmd` is always the source of truth.
-The `collab/` directory under each paper holds `baseline.docx` and `returned.docx` as artifacts.
-Generated `_*.md` files are gitignored.
-
-### Format conversion with Zotero live citations
-
-`papers/convert` converts between QMD, DOCX, and LaTeX formats:
-
-```bash
-# QMD → DOCX with Zotero live citation fields (Zotero must be open)
-papers/convert to-docx my-paper v1-draft
-
-# QMD → LaTeX with citeproc-rendered references (self-contained, e.g. arXiv)
-papers/convert to-latex my-paper v1-draft
-
-# QMD → LaTeX with raw \cite{} commands + .bib copy (for journal submission)
-papers/convert to-latex my-paper v1-draft --raw-bib
-
-# DOCX → QMD (citations become formatted text; manual cleanup needed)
-papers/convert to-qmd my-paper collab/baseline.docx
-```
-
-Output lands in `papers/<slug>/converted/`.
-
-**BBT filter setup** (required for `to-docx`):
-1. Install Zotero + [Better BibTeX](https://retorque.re/zotero-better-bibtex/)
-2. Download the filter: `curl -L https://github.com/retorquere/zotero-better-bibtex/releases/latest/download/zotero.lua --create-dirs -o ~/.pandoc/filters/zotero.lua`
-3. Keep Zotero open when running `to-docx` — the filter calls Zotero's HTTP API to resolve citekeys into live fields
-
-Set `ZOTERO_BBT_FILTER=/path/to/zotero.lua` to override the auto-detected location.
-
-The `.qmd` is always the source of truth; `converted/` holds disposable output artifacts.
-
-### Deployment
-
-The site always deploys as pre-rendered HTML to an Apache server. Rendering happens locally because code chunks read `data/`, which never leaves the machine — so no CI.
-
-```bash
-cd quarto && ./deploy            # render, safety check, rsync
-./deploy --dry-run               # show what would change on the server
-./deploy --no-render             # ship the existing _site/
-make deploy / make deploy-dry    # same, from the project root (Python templates)
-```
-
-- Each project deploys to `<base_path>/<project>/`, served at `<base_url>/<project>/` (`config.yaml` → `deploy:`); `create` writes these into `quarto/_deploy.conf` and sets `website.site-url`
-- The safety check aborts if `_site/` contains data-type files (`BLOCKED_EXT`), anything under `collab/`, `converted/` or `__marimo__/`, a marimo HTML export, a Kedro-Viz export with dataset previews, or a file over 50 MB
-- `rsync --delete` mirrors `_site/` exactly; the script refuses to run unless `REMOTE_DIR` is absolute and ends in `/<PROJECT>`
-- `collab/` and `converted/` are excluded from rendering in `_quarto.yml`
-- Password protection is handled on the server, not in the template
-- Never run `deploy` unless explicitly asked — it publishes
+- `paper` — the CLI (stdlib Python, must run on macOS's system Python 3.9: keep `from __future__ import annotations`, no `match`, no 3.10+ APIs). Subcommands `new`, `build`, `watch`, `round`, `diff`, `rounds`. It derives the project root as `reports/papers/../..`. `round` builds, reads latexmk's `.fls` to find every project-local input, copies figures/tables/styles into `rounds/vNN-<venue>[-<label>]/source/` (named relative to the search directory they came from), flattens with `latexpand` twice (pass 1 from the paper directory: sections and `.bbl`; pass 2 inside `source/`: tables and numbers, which latexpand can't find through `TEXINPUTS`), compiles `paper.pdf` from `source/` with TeX search variables cleared, runs latexdiff against the previous round with number macros expanded in the body (so changed numbers are marked), lists changed figures (PDF timestamps and IDs ignored), writes `ROUND.md`, then commits only the paper's folder and tags `paper/<slug>/vNN`.
+- `README.md` — the user-facing manual; keep it in step with the CLI and `_template/`.
+- `_template/` — copied by `paper new`: `Makefile` (`VENUE`, targets wrapping `paper`), `latexmkrc` (search paths `styles`, `../../figures`, `../../tables`; `$out_dir = 'build'`; `$recorder = 1`, which `round` needs; SyncTeX), `venues/article.tex` (`AUTHOR_NAME` filled from `git config user.name`), `sections/`, `refs.bib`, `styles/`, `.gitignore`.
+- Numbers helpers: `python-project/project_name/latex.py`, `kedro-project/src/project_name/latex.py` (same module), `r-project/R/latex.R`. Names letters only; ints get `{,}` separators; other numbers must be pre-formatted strings.
+- Template support: `reports/tables/.gitkeep` in every template, `TABLES_DIR` in `config.py`/`config.R`, `make new-paper` in the Python Makefiles, `text-textdataset` extra in the Kedro template, and `reports/papers/*/rounds/` excluded from `check-added-large-files` in every `.pre-commit-config.yaml`.
+- A Word export (pandoc from a round's `source/main.tex`) is planned but not built.
 
 ## Style
 

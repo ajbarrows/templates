@@ -8,9 +8,9 @@ One command creates a fully configured project with the right directory structur
 ./create my-project --lang python      # Python project (Kedro by default; see config.yaml)
 ./create my-project --lang python --no-kedro   # Python project without Kedro
 ./create my-project --lang r           # R project
-./create my-project --lang python-r    # Python-primary with R support
+./create my-project --lang python --r  # Python project plus the R container
 ./create my-project --lang python --dir /path/to/parent  # override output directory
-./create my-project --lang python --no-quarto            # skip Quarto site
+./create my-project --lang python --no-quarto            # skip Quarto progress site
 ```
 
 Run `../install` once to use it from anywhere as `new-project` (a symlink in `~/.local/bin`).
@@ -19,7 +19,7 @@ Run `../install` once to use it from anywhere as `new-project` (a symlink in `~/
 
 - Python 3 for the `create` script. It needs [PyYAML](https://pypi.org/project/PyYAML/); if PyYAML isn't installed, `create` runs itself through `uv` to get it
 - [Quarto CLI](https://quarto.org/docs/get-started/)
-- `uv` for Python projects; R + `renv` for R/Python+R projects
+- `uv` for Python projects; Docker or Apptainer to run R (no local R install needed)
 
 ## Configuration
 
@@ -32,9 +32,9 @@ Run `../install` once to use it from anywhere as `new-project` (a symlink in `~/
 | `author.name` | Author name (used in Quarto documents) |
 | `author.email` | Author email |
 | `python.use_kedro` | `--lang python` uses the Kedro template (override with `--kedro` / `--no-kedro`) |
-| `r.use_renv` | Initialise renv on R project creation |
-| `python_r.use_renv` | Initialise renv on Python+R project creation |
-| `quarto.use_quarto` | Add Quarto website to new projects (default: true) |
+| `python.with_r` | Add the R container to Python projects (override with `--r` / `--no-r`) |
+| `r.base_image` | Rocker image the R container is built from (e.g. `rocker/r-ver:4.6.2`) |
+| `quarto.use_quarto` | Add the Quarto progress site (`reports/quarto/`) to new projects (default: true) |
 | `assistants` | AI assistants whose local, uncommitted project files `create` installs (e.g. `claude`) |
 
 
@@ -54,7 +54,9 @@ Data science project using `uv`, `hatch`, `ruff`, and `pytest`.
 ├── models/
 ├── notebooks/
 ├── reports/figures/
-├── quarto/                 # Quarto website (see below)
+├── reports/tables/         # Generated LaTeX tables and numbers.tex
+├── reports/papers/         # LaTeX papers (see below)
+├── reports/quarto/         # Quarto progress site (see below)
 ├── Makefile                # format, lint, test, clean
 └── pyproject.toml
 ```
@@ -73,128 +75,132 @@ pipeline graph is published on the Quarto site's **Pipeline** page (a static Ked
 ├── tests/
 ├── data/{raw,interim,processed,external}/
 ├── models/
-├── notebooks/              # marimo and Jupyter
+├── notebooks/              # Jupyter (Kedro kernel)
 ├── reports/figures/
-├── quarto/                 # Quarto website, plus pipeline/ (Kedro-Viz page)
-├── Makefile                # run, viz, viz-build, nb, format, lint, test, render, deploy
+├── reports/tables/         # Generated LaTeX tables and numbers.tex
+├── reports/papers/         # LaTeX papers (see below)
+├── reports/quarto/         # Quarto progress site, plus pipeline/ (Kedro-Viz page)
+├── Makefile                # run, viz, viz-build, kernel, format, lint, test, render
 └── pyproject.toml
 ```
 
 It differs from `kedro new` output only where Kedro doesn't care: the `data/` layout matches the
-other templates, packaging uses `uv` + hatchling, notebooks use marimo alongside Jupyter, and the Quarto site, `AGENTS.md` and pre-commit hooks
+other templates, packaging uses `uv` + hatchling, notebooks use Kedro's Jupyter kernel, and the Quarto progress site, `AGENTS.md` and pre-commit hooks
 are added. The files Kedro itself reads are kept exactly as generated (they're
 listed in `extend-exclude` in its `pyproject.toml`).
 
 ### R (`r-project/`)
 
-R data project with optional `renv` integration.
+R data project. R runs in the project's container (below), not a local R install.
 
 ```
 <project>/
 ├── R/
+│   ├── config.R            # Project paths (uses 'here')
 │   └── load_data.R
-├── data/{raw,processed}/
-├── models/
-├── notebooks/
-├── reports/figures/
-├── quarto/                 # Quarto website (see below)
-├── <project>.Rproj
-└── README.md
-```
-
-### Python + R (`python-r-project/`)
-
-Python-primary project with R available as a peer environment. Python handles data
-processing and modelling; R handles statistical analysis. Data is shared via files
-in `data/processed/`. Both languages can be used in the same Quarto document.
-
-```
-<project>/
-├── <module>/               # Python source package
-│   ├── __init__.py
-│   └── config.py           # Project paths and logging
-├── R/
-│   ├── config.R            # R-side paths (mirrors config.py, uses 'here')
-│   └── load_data.R
-├── tests/
+├── container/              # R container (see below)
 ├── data/{raw,interim,processed,external}/
 ├── models/
 ├── notebooks/
 ├── reports/figures/
-├── quarto/                 # Quarto website (see below)
-├── .Rprofile               # Activates renv automatically
-├── Makefile                # format, lint, test, r-restore, clean
-└── pyproject.toml
+├── reports/tables/         # Generated LaTeX tables and numbers.tex
+├── reports/papers/         # LaTeX papers (see below)
+├── reports/quarto/         # Quarto progress site (see below)
+└── README.md
 ```
 
-### Quarto website (`quarto-site/`)
+### R container (`r-container/`)
 
-A Quarto website added automatically to every project under `quarto/`. Figures
-saved to `reports/figures/` are accessible from all sections of the site via a
-`quarto/figures/` symlink created at project initialisation.
+All R code runs in a container built from a [Rocker](https://rocker-project.org) image, with
+Docker on a laptop or Apptainer on HPC. Every R project gets it as `container/`; Python projects
+get it (plus `R/`) with `--r`. Python and R share data through files in `data/processed/`.
 
 ```
-quarto/
-├── index.qmd               # Home page
-├── figures -> ../reports/figures   # Symlink to project figures
-├── progress/               # Progress reports (auto-listed)
-├── presentations/          # RevealJS talks (auto-listed)
-├── papers/                 # Journal articles and preprints (auto-listed)
-├── abstracts/              # Conference abstracts (auto-listed)
-├── styles.css
-└── _quarto.yml             # Site config, navbar, default format
+container/
+├── Dockerfile              # FROM <r.base_image>; runs install.sh
+├── apptainer.def           # Same base image and install.sh, for Apptainer
+├── install.sh              # System libraries (apt), optional Quarto
+├── packages.R              # R packages
+└── run                     # container/run [command...]
 ```
-
-To preview: `cd quarto && quarto preview`
-
-#### Scaffolding new content
 
 ```bash
-cd quarto
-./new paper <slug>          # new paper directory
-./new presentation <slug>   # new RevealJS talk
-./new abstract <slug>       # new conference abstract
-./new progress <slug>       # new dated progress update
+container/run Rscript R/load_data.R   # run a script
+container/run                         # interactive R
+container/run --build                 # rebuild the image
+R_CONTAINER_ENGINE=docker container/run ...   # default: apptainer if installed, else docker
 ```
 
-#### Deploying
+The image is rebuilt automatically when any build file changes. Package versions are pinned by
+the Rocker image tag (versioned images install from a dated Posit Package Manager snapshot), so
+there's no `renv`. To render Quarto documents with R chunks, uncomment the Quarto install in
+`install.sh` and run `container/run quarto render reports/quarto/`.
 
-The site deploys as rendered HTML to an Apache server over SSH. Set `deploy:` in
-`config.yaml` (SSH host alias, base path, base URL); each project publishes to
-`<base_path>/<project>/`. Per-project settings live in `quarto/_deploy.conf`.
+### Quarto progress site (`quarto-site/`)
+
+Every project gets a Quarto website under `reports/quarto/`, used only for progress updates.
+Figures saved to `reports/figures/` are available to it through a `reports/quarto/figures/`
+symlink created at project initialisation.
+
+```
+reports/
+├── figures/                # Generated figures
+└── quarto/
+    ├── index.qmd           # Home page
+    ├── figures -> ../figures   # Symlink to project figures
+    ├── progress/           # Dated progress updates (auto-listed in the sidebar)
+    ├── pipeline/           # Kedro projects only: Kedro-Viz export page
+    ├── new                 # Scaffolds a progress update
+    ├── export.py           # Exports one page as a standalone HTML file
+    ├── styles.css
+    └── _quarto.yml         # Site config, navbar, default format
+```
+
+To preview: `make preview` (Python), or `quarto preview reports/quarto` (R).
+
+To add a progress update:
 
 ```bash
-cd quarto
-./deploy --dry-run          # render and preview the changes
-./deploy                    # render, check for data files, rsync
+cd reports/quarto
+./new <slug>                # creates progress/<YYYY-MM-DD>-<slug>.qmd
 ```
 
-`make deploy` / `make deploy-dry` do the same from the project root in the Python templates.
-In Kedro projects they first export the pipeline graph (`make viz-build`) for the **Pipeline** page.
+To share one page on its own (e.g. by email), export it as a single self-contained HTML file
+without the site's navbar and sidebar, keeping its theme, CSS and author:
 
-The safety check refuses to publish data-type files, `collab/`/`converted/` files, marimo output
-(`__marimo__/`, HTML exports) and Kedro-Viz exports that include dataset previews.
+```bash
+make export PAGE=progress/<file>.qmd             # Python projects
+reports/quarto/export.py progress/<file>.qmd     # any project; -o <file>.html to choose the output
+```
 
-- **`paper`**
-  -
-- **`presentation`**
-  -
-- **`abstract`**
-  -
+The export goes to `reports/exports/<file>.html` (gitignored). It runs as a uv script (PyYAML from
+inline metadata) and uses the project's `.venv` for Python cells when there is one. Links to other
+pages of the site don't work in an export, and pages with R chunks need R and Quarto on the host
+(the export doesn't run inside the R container).
 
-#### Paper export formats
+### LaTeX papers (`papers/`)
 
-Papers render to multiple output formats automatically, adding an "Other Formats" download panel to the HTML output:
+Every project gets `reports/papers/`: a stdlib-Python `paper` command, its manual
+([`papers/README.md`](papers/README.md), copied into each project) and `_template/`, the starting
+point for each paper. A paper keeps its text in `sections/` and one wrapper per journal in
+`venues/`. Figures and tables are read in place from `reports/figures/` and `reports/tables/`
+through `latexmkrc` search paths, so no symlinks are needed. Every version sent to co-authors is
+frozen as a numbered *round*: the PDF, a latexdiff against the previous round, and a flattened,
+self-contained source. Each round is committed and tagged.
 
-- **HTML** —
-- **DOCX** —
-- **PDF (Typst)** —
+```bash
+make new-paper NAME=aim1-main        # Python projects; any project: reports/papers/paper new aim1-main
+cd reports/papers/aim1-main
+make                                 # draft: build/<venue>.pdf
+make round                           # freeze, diff, commit and tag the next round
+make diff FROM=v03                   # changes since round 3
+```
 
-**Todo:** author affiliations aren't going great
-
-To customise DOCX output, add a `reference.docx` to `quarto/papers/` (see the `_metadata.yaml` that `./new paper` creates). To disable exports for a specific version, override `format:` in that version file's frontmatter.
-
-
+Numbers quoted in the text come from the pipeline as LaTeX macros in `reports/tables/numbers.tex`,
+written by `latex_macros` / `write_latex_macros` (`<module>/latex.py`, Kedro's
+`src/<module>/latex.py`) or `write_latex_macros()` (`R/latex.R`). Rounds need `latexmk`,
+`latexpand` and `latexdiff` (TeX Live / MacTeX). To change the paper skeleton for future
+projects, edit `papers/_template/`.
 
 ## AI assistants
 
@@ -212,13 +218,12 @@ Projects commit no assistant-specific files. Each gets:
 
 ## Notebooks
 
-The Python templates support marimo and Jupyter side by side in `notebooks/`:
+The Python templates use Jupyter notebooks, edited in VS Code. Select the project's `.venv`
+as the kernel. Outputs are stripped on commit by nbstripout.
 
-- **marimo** (`make nb`): notebooks are plain `.py` files with no stored outputs, so they're safe
-  to commit, diff and lint. `notebooks/explore.py` is a starter. Cached outputs in `__marimo__/`
-  are gitignored.
-- **Jupyter**: register the kernel (`make register_kernel`, or `make kernel` in Kedro projects).
-  Outputs are stripped on commit by nbstripout.
+In Kedro projects, `make kernel` runs `kedro jupyter setup`, which registers a `kedro_<package>`
+kernel that loads `kedro.ipython`: notebooks start with `catalog`, `context`, `session` and
+`pipelines` defined. In VS Code, pick it with **Select Kernel → Jupyter Kernel… → Kedro (<package>)**.
 
 ## Updating Kedro
 
@@ -234,7 +239,8 @@ Each project pins its Kedro version, so updating the template never affects exis
 3. Bump `kedro`, `kedro_init_version`, `kedro-datasets` and `kedro-viz` in
    `kedro-project/pyproject.toml`.
 4. `./check-kedro` creates a throwaway project and checks tests, lint, a `kedro run` on synthetic
-   data, the notebook, the Kedro-Viz export (no previews) and, if Quarto is installed, the render.
+   data, the `kedro.ipython` extension, the Kedro-Viz export (no previews), if Quarto is installed the render, and if TeX Live is
+   installed a paper with two rounds whose numbers come from a Kedro node.
 
 To upgrade an existing project: bump the same pins, `uv lock --upgrade-package kedro`, apply the
 same `kedro-diff` changes, and run the pipeline.
@@ -244,9 +250,7 @@ same `kedro-diff` changes, and run the pipeline.
 The template init scripts still work independently:
 
 ```bash
-cd python-project   && ./init.sh my-project
-cd r-project        && ./init.sh my-project true
-cd python-r-project && ./init.sh my-project true
+cd python-project && ./init.sh my-project
 ```
 
-The Kedro template has no standalone script; use `./create`.
+The Kedro and R templates have no standalone script; use `./create`.

@@ -5,7 +5,6 @@
       "Read(./data/**)",
       "Read(./conf/local/**)",
       "Read(./.viz/**)",
-      "Read(**/__marimo__/**)",
       "Read(./notebooks/**/*.ipynb)",
       "Read(.env)",
       "Read(.Renviron)",

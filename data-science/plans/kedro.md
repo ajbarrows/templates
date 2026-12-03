@@ -1,6 +1,6 @@
 # Plan: Kedro Project Variant
 
-**Status:** implemented (option B, Kedro 1.7.0). Decisions:
+**Status:** implemented (option B, Kedro 1.7.0). Later change (2026-11-11): marimo was dropped; notebooks use Kedro's Jupyter integration (`kedro jupyter setup`, used from VS Code), so the marimo notes below are historical. Decisions:
 
 | Question | Answer |
 |---|---|
@@ -25,7 +25,7 @@ The Python templates organise a project around path constants in `project_name/c
 - parameters in `conf/base/parameters.yml` and credentials in `conf/local/`
 - `kedro run` for whole or partial pipelines, and `kedro viz` for a picture of the pipeline graph
 
-**Constraint that shapes everything:** `data/` never leaves the machine, and nothing that shows data gets committed or published (see `quarto-deploy.md`, `data-security-guardrails.md`).
+**Constraint that shapes everything:** `data/` never leaves the machine, and nothing that shows data gets committed or published (see `data-security-guardrails.md`).
 
 ## Fit
 

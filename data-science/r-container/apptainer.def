@@ -1,0 +1,11 @@
+# Apptainer equivalent of the Dockerfile (for HPC). container/run builds it as
+# container/r-<hash>.sif. Keep the base image in step with the Dockerfile.
+Bootstrap: docker
+From: ROCKER_IMAGE
+
+%files
+    install.sh /tmp/container/install.sh
+    packages.R /tmp/container/packages.R
+
+%post
+    bash /tmp/container/install.sh && rm -rf /tmp/container

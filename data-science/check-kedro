@@ -28,13 +28,14 @@ cd "$tmp/kedro-check"
 step "Tests and lint"
 uv run pytest -q
 uv run ruff check .
-uv run marimo check --ignore-scripts --strict notebooks/
 
 step "Scaffold a pipeline"
 uv run kedro pipeline create smoke >/dev/null
 cat > src/kedro_check/pipelines/smoke/nodes.py <<'EOF'
 import matplotlib.pyplot as plt
 import pandas as pd
+
+from kedro_check.latex import latex_macros
 
 
 def double(df: pd.DataFrame) -> pd.DataFrame:
@@ -45,11 +46,15 @@ def plot(df: pd.DataFrame):
     fig, ax = plt.subplots()
     ax.plot(df["x"], df["y"])
     return fig
+
+
+def numbers(df: pd.DataFrame) -> str:
+    return latex_macros({"nRows": len(df), "maxY": f"{df['y'].max():.1f}"})
 EOF
 cat > src/kedro_check/pipelines/smoke/pipeline.py <<'EOF'
 from kedro.pipeline import Node, Pipeline
 
-from .nodes import double, plot
+from .nodes import double, numbers, plot
 
 
 def create_pipeline(**kwargs) -> Pipeline:
@@ -57,6 +62,7 @@ def create_pipeline(**kwargs) -> Pipeline:
         [
             Node(double, "synthetic", "doubled", name="double"),
             Node(plot, "doubled", "smoke_plot", name="plot"),
+            Node(numbers, "doubled", "paper_numbers", name="numbers"),
         ]
     )
 EOF
@@ -73,31 +79,70 @@ doubled:
 smoke_plot:
   type: matplotlib.MatplotlibDataset
   filepath: reports/figures/smoke_plot.png
+
+paper_numbers:
+  type: text.TextDataset
+  filepath: reports/tables/numbers.tex
 EOF
 printf 'x,y\n1,2\n2,4\n3,6\n' > data/raw/synthetic.csv
 
 step "kedro run"
 uv run kedro run >/dev/null
 [[ -f data/processed/doubled.parquet && -f reports/figures/smoke_plot.png ]]
+grep -q '\\newcommand{\\nRows}{3}' reports/tables/numbers.tex
 
-step "Notebook loads the catalog"
-uv run python notebooks/explore.py >/dev/null
+step "kedro.ipython loads the catalog"
+# Same extension the `kedro jupyter setup` kernel loads; avoids registering a kernel.
+uv run ipython --ext kedro.ipython -c "assert 'synthetic' in catalog.keys()" >/dev/null
 
 step "Kedro-Viz export"
 make viz-build >/dev/null
-[[ -f quarto/pipeline/viz/index.html ]]
-if grep -rqE '"preview": *\{' quarto/pipeline/viz/api/nodes; then
+[[ -f reports/quarto/pipeline/viz/index.html ]]
+if grep -rqE '"preview": *\{' reports/quarto/pipeline/viz/api/nodes; then
     echo "Error: Kedro-Viz export contains dataset previews" >&2
     exit 1
 fi
 
 if command -v quarto >/dev/null; then
     step "Quarto render"
-    QUARTO_PYTHON="$PWD/.venv/bin/python" quarto render quarto/ >/dev/null 2>&1
-    [[ -f quarto/_site/pipeline/viz/index.html ]]
-    grep -q 'pipeline/index.html' quarto/_site/index.html
+    QUARTO_PYTHON="$PWD/.venv/bin/python" quarto render reports/quarto/ >/dev/null 2>&1
+    [[ -f reports/quarto/_site/pipeline/viz/index.html ]]
+    grep -q 'pipeline/index.html' reports/quarto/_site/index.html
+
+    step "Quarto page export"
+    (cd reports/quarto && ./new smoke-export >/dev/null)
+    page=$(cd reports/quarto && ls progress/*-smoke-export.qmd)
+    printf '\n![](../figures/smoke_plot.png)\n' >> "reports/quarto/$page"
+    make export PAGE="$page" >/dev/null 2>&1
+    out="reports/exports/$(basename "$page" .qmd).html"
+    [[ -f "$out" ]]
+    grep -q 'data:image/png;base64' "$out"   # figure embedded
+    if grep -q 'id="quarto-sidebar"' "$out"; then
+        echo "Error: page export contains the site sidebar" >&2
+        exit 1
+    fi
 else
     step "Quarto not installed; skipping render"
+fi
+
+if command -v latexmk >/dev/null && command -v latexpand >/dev/null && command -v latexdiff >/dev/null; then
+    step "Paper: build, two rounds and a diff"
+    make new-paper NAME=smoke >/dev/null
+    paper=reports/papers/smoke
+    printf '%s\n' '\section{Methods}' 'We had \nRows{} rows; the largest was \maxY{}.' \
+        '\includegraphics[width=.5\linewidth]{smoke_plot}' > "$paper/sections/methods.tex"
+    make -C "$paper" >/dev/null
+    make -C "$paper" round >/dev/null
+    printf '4,8\n' >> data/raw/synthetic.csv
+    uv run kedro run >/dev/null
+    make -C "$paper" round >/dev/null
+    round="$paper/rounds/v02-article"
+    [[ -f "$round/paper.pdf" && -f "$round/diff.pdf" && -f "$round/source/smoke_plot.png" ]]
+    grep -q 'newcommand{\\nRows}{4}' "$round/source/main.tex"   # numbers inlined
+    grep -A3 '^## Files besides the text changed' "$round/ROUND.md" | grep -q smoke_plot.png
+    git rev-parse -q --verify refs/tags/paper/smoke/v02 >/dev/null
+else
+    step "latexmk, latexpand or latexdiff not installed; skipping the paper check"
 fi
 
 printf '\nAll checks passed.\n'

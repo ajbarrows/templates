@@ -3,4 +3,4 @@ title: "project_name"
 author: "author_name"
 ---
 
-Research website for **project_name**.
+Progress updates for **project_name**. See [Progress](progress/index.qmd).

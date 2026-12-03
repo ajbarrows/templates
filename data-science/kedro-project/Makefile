@@ -1,7 +1,6 @@
 .PHONY: format lint test clean help
 
-KERNEL := $(notdir $(CURDIR))
-VIZ_DIR := quarto/pipeline/viz
+VIZ_DIR := reports/quarto/pipeline/viz
 
 ## format       : run ruff formatter and fix lint issues
 format:
@@ -42,40 +41,32 @@ viz-build:
 	rm -rf $(VIZ_DIR)
 	mv build $(VIZ_DIR)
 
-## nb           : open marimo notebooks in notebooks/
-.PHONY: nb
-nb:
-	uv run marimo edit notebooks/
-
-## nb-check     : lint marimo notebooks
-.PHONY: nb-check
-nb-check:
-	uv run marimo check --ignore-scripts notebooks/
-
-## kernel       : register the uv venv as a Jupyter kernel (for Jupyter and Quarto)
+## kernel       : register the Kedro Jupyter kernel for VS Code (loads catalog, context, session, pipelines)
 .PHONY: kernel
 kernel:
-	uv run python -m ipykernel install --user --name $(KERNEL) --display-name "$(KERNEL)"
+	uv run kedro jupyter setup
 
 ## render       : export the pipeline graph and render the Quarto site
 .PHONY: render
 render: viz-build
-	QUARTO_PYTHON=$(CURDIR)/.venv/bin/python quarto render quarto/
+	QUARTO_PYTHON=$(CURDIR)/.venv/bin/python quarto render reports/quarto/
 
 ## preview      : preview the Quarto site
 .PHONY: preview
 preview:
-	QUARTO_PYTHON=$(CURDIR)/.venv/bin/python quarto preview quarto/
+	QUARTO_PYTHON=$(CURDIR)/.venv/bin/python quarto preview reports/quarto/
 
-## deploy       : export the pipeline graph, render the site and publish it
-.PHONY: deploy
-deploy: viz-build
-	cd quarto && ./deploy
+## export       : export one Quarto page as a standalone HTML file (make export PAGE=progress/<file>.qmd)
+.PHONY: export
+export:
+	@test -n "$(PAGE)" || { echo "Usage: make export PAGE=progress/<file>.qmd" >&2; exit 1; }
+	reports/quarto/export.py $(PAGE)
 
-## deploy-dry   : as deploy, but only show what would change on the server
-.PHONY: deploy-dry
-deploy-dry: viz-build
-	cd quarto && ./deploy --dry-run
+## new-paper    : start a LaTeX paper in reports/papers/<NAME>/ (make new-paper NAME=aim1-main)
+.PHONY: new-paper
+new-paper:
+	@test -n "$(NAME)" || { echo "Usage: make new-paper NAME=<slug>" >&2; exit 1; }
+	reports/papers/paper new $(NAME)
 
 ## help         : show this help message
 help:

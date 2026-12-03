@@ -4,6 +4,8 @@ repos:
     hooks:
       - id: check-added-large-files
         args: ["--maxkb=500"]
+        # Lockfiles are generated, and a paper's rounds/ keep every PDF sent around.
+        exclude: ^((uv|renv)\.lock|reports/papers/[^/]+/rounds/.*)$
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:

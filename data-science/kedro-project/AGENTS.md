@@ -13,11 +13,11 @@ Data-use agreements apply to every agent, trusted or not.
 
 - **Never read files in `data/`** — refer to datasets by their name in `conf/base/catalog.yml`
 - **Never read `conf/local/`** — it holds credentials
-- **Never run `kedro run`, `make run`, or notebooks** — their output and logs can include data. `make test`, `make lint`, `make nb-check` and `kedro pipeline create` are fine
+- **Never run `kedro run`, `make run`, or notebooks** — their output and logs can include data. `make test`, `make lint` and `kedro pipeline create` are fine
 - **Never include data file contents in responses** — describe schemas and column names only
 - **Never suggest committing data files** — they are gitignored by design
-- **Never enable Kedro-Viz previews** (`--include-previews`, or `preview` metadata in the catalog) — `quarto/deploy` refuses to publish them
-- **Jupyter notebooks (`notebooks/*.ipynb`) are potentially sensitive** — outputs may contain raw data. marimo notebooks (`notebooks/*.py`) hold no outputs and can be read; their cached outputs in `__marimo__/` cannot
+- **Never enable Kedro-Viz previews** (`--include-previews`, or `preview` metadata in the catalog) — they would put data on the Quarto site
+- **Never read Jupyter notebooks (`notebooks/*.ipynb`)** — their outputs may contain raw data
 
 If uncertain whether something is sensitive, assume it is.
 
@@ -34,9 +34,11 @@ project_name/
 │   ├── pipeline_registry.py  <- Kedro-owned; finds pipelines automatically
 │   └── settings.py           <- Kedro-owned
 ├── data/{raw,interim,processed,external}/   <- raw is immutable
-├── notebooks/                <- marimo (.py) and Jupyter (.ipynb, outputs stripped on commit)
-├── reports/figures/          <- Figures; shown in the Quarto site via quarto/figures
-├── quarto/pipeline/          <- Kedro-Viz export page
+├── notebooks/                <- Jupyter (.ipynb, outputs stripped on commit)
+├── reports/figures/          <- Figures; shown in the Quarto site via reports/quarto/figures
+├── reports/tables/           <- Generated LaTeX tables and numbers.tex for papers
+├── reports/papers/           <- LaTeX papers (manual: reports/papers/README.md)
+├── reports/quarto/           <- Quarto site, for progress updates only (progress/, plus pipeline/ Kedro-Viz page)
 └── tests/
 ```
 
@@ -48,9 +50,10 @@ Kedro-owned files (`src/project_name/{__init__,__main__,settings,pipeline_regist
 make format     # ruff format + ruff check --fix
 make lint       # ruff check
 make test       # pytest
-make nb-check   # marimo check
-make viz-build  # export the pipeline graph to quarto/pipeline/viz/
+make viz-build  # export the pipeline graph to reports/quarto/pipeline/viz/
+make export PAGE=progress/<file>.qmd   # one Quarto page as standalone HTML in reports/exports/
 uv run kedro pipeline create <name>   # scaffold a new pipeline
+make new-paper NAME=<slug>            # start a LaTeX paper in reports/papers/<slug>/
 ```
 
 ## Conventions
@@ -58,7 +61,18 @@ uv run kedro pipeline create <name>   # scaffold a new pipeline
 - New datasets go in `conf/base/catalog.yml`, using the existing `data/` layout; never hardcode paths in nodes
 - Nodes are pure functions: data in, data out; no file I/O inside nodes
 - Figures: a `matplotlib.MatplotlibDataset` entry with `filepath: reports/figures/<name>.png`
+- Numbers for papers: a node returns `latex_macros({...})` (`src/project_name/latex.py`), saved by a `text.TextDataset` entry with `filepath: reports/tables/numbers.tex`
+
+## Papers
+
+LaTeX papers live in `reports/papers/<slug>/`; the manual is `reports/papers/README.md`.
+
+- Body text goes in `sections/`; `venues/<journal>.tex` holds only a journal's layout and front matter
+- Never edit `rounds/` (frozen versions sent to co-authors), except `ROUND.md` and `feedback/`
+- Results quoted in the text come from `reports/tables/numbers.tex`, written by the pipeline with a node using `latex_macros` (see Conventions); never type a result into the text or edit that file by hand
+- Figures are `\includegraphics{<path inside reports/figures/>}`; generated tables are `.tex` files in `reports/tables/`
+- `make round` commits and tags; run it only when asked
 
 ## Publishing
 
-`quarto/deploy` publishes the site to a web server. Never run it (or `make deploy`) unless explicitly asked.
+Never publish the rendered site (`reports/quarto/_site/`) or page exports (`reports/exports/`) anywhere unless explicitly asked.

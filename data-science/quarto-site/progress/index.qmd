@@ -2,5 +2,5 @@
 title: "Progress"
 ---
 
-Research updates, figures, and analyses. Create one with `./new progress <slug>`;
+Research updates, figures, and analyses. Create one with `./new <slug>`;
 entries appear automatically in the sidebar.

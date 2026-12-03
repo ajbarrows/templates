@@ -8,7 +8,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "kedro~=1.7.0",
-    "kedro-datasets[pandas-csvdataset,pandas-parquetdataset,matplotlib-matplotlibdataset]~=9.6",
+    "kedro-datasets[pandas-csvdataset,pandas-parquetdataset,matplotlib-matplotlibdataset,text-textdataset]~=9.6",
 ]
 
 [dependency-groups]
@@ -18,7 +18,6 @@ dev = [
     "pre-commit",
     "nbstripout",
     "ipykernel",
-    "marimo",
     "kedro-viz~=12.5",
 ]
 
