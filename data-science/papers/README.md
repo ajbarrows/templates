@@ -7,10 +7,10 @@ This folder holds the project's LaTeX papers. The tools here do three things:
   copies or symlinks.
 - **Keep one text for every journal.** The text is written once, in `sections/`. Each journal
   gets a short *venue* file with its own template.
-- **Freeze every version you send around.** A *round* is a frozen copy of the paper: its PDF,
-  a PDF marking the changes since the last round, and a self-contained source with exactly the
-  figures it used. Rounds are committed and tagged, so later pipeline runs can't change what
-  co-authors saw.
+- **Freeze every version you send around.** A *round* is a frozen copy of the paper: its PDF, a
+  Word version for co-authors who don't use LaTeX, a PDF marking the changes since the last
+  round, and a self-contained source with exactly the figures it used. Rounds are committed and
+  tagged, so later pipeline runs can't change what co-authors saw.
 
 Contents:
 
@@ -26,6 +26,9 @@ Contents:
   [revise](#12-revise-after-review) · [another journal](#13-move-to-another-journal)
 - [Command reference](#command-reference)
 - [Rules](#rules)
+- [Keeping manuscripts out of the project's repository](#keeping-manuscripts-out-of-the-projects-repository)
+- [Figures made on another machine](#figures-made-on-another-machine)
+- [Other folders: tables, styles, a bibliography elsewhere](#other-folders-tables-styles-a-bibliography-elsewhere)
 - [Editor setup](#editor-setup-vs-code-or-positron)
 - [Troubleshooting](#troubleshooting)
 
@@ -43,11 +46,12 @@ journal continues the same history.
 
 ## Requirements
 
-TeX Live or MacTeX, which include `latexmk`, `latexpand`, `latexdiff`, `pdflatex` and `bibtex`;
-`python3` (any version from 3.9); and `git`. To check:
+TeX Live or MacTeX, which include `latexmk`, `latexpand`, `latexdiff`, `pdflatex`, `bibtex`
+and `biber`; `python3` (any version from 3.9); and `git`. [pandoc](https://pandoc.org) makes the
+Word versions; without it, rounds have no `paper.docx`. To check:
 
 ```bash
-latexmk -v && latexpand --version && latexdiff --version && python3 --version
+latexmk -v && latexpand --version && latexdiff --version && python3 --version && pandoc --version
 ```
 
 ## Quick start
@@ -81,6 +85,7 @@ reports/papers/
     └── rounds/          <- every version you sent (committed; never edit)
         └── v03-jama-submitted/
             ├── paper.pdf    <- exactly what was sent
+            ├── paper.docx   <- the same, converted to Word
             ├── diff.pdf     <- changes since the previous round
             ├── ROUND.md     <- date, venue, git tag, who it went to, what changed
             ├── feedback/    <- what came back
@@ -249,19 +254,34 @@ This takes a few seconds and:
    `reports/figures/` and `styles/`
 3. compiles `paper.pdf` **from that frozen source** in a clean environment, which shows that the
    source is complete on its own
-4. makes `diff.pdf`: the previous round's text against this one, with deletions in red and
+4. converts the same source to `paper.docx` with pandoc (see [Word versions](#word-versions))
+5. makes `diff.pdf`: the previous round's text against this one, with deletions in red and
    additions in blue, numbers included (not in round 1)
-5. writes `ROUND.md`, listing the figures, tables and style files that changed since the
-   previous round (`diff.pdf` marks text and numbers but not figure changes) and any undefined
-   citations or references
-6. commits the paper's folder, and only that folder, and tags the commit `paper/<slug>/vNN`
+6. writes `ROUND.md`, listing the figures, tables and style files that changed since the
+   previous round (`diff.pdf` marks text and numbers but not figure changes), the commit of the
+   analysis code that made the figures, and any undefined citations or references
+7. commits the paper's folder, and only that folder, to the git repository the paper is in, and
+   tags the commit `paper/<slug>/vNN`
 
 Then:
 
 1. Open `ROUND.md` and fill in **Sent to** (names) and **Notes** (what you asked them to look
    at).
-2. Send `paper.pdf`, and `diff.pdf` from round 2 on.
+2. Send `paper.pdf` (or `paper.docx` to Word users), and `diff.pdf` from round 2 on.
 3. Commit the edited `ROUND.md` whenever you like, for example with the next round.
+
+#### Word versions
+
+`paper.docx` is pandoc's conversion of the round's source. Text, sections, figures, tables,
+citations and the generated numbers come through, but the journal's layout doesn't, and complex
+tables can come out rough. Check it before you send it. Put a `.csl` citation style file in the
+paper's folder (for example `apa.csl` from the
+[Zotero style repository](https://www.zotero.org/styles)) to change the citation style. The
+default is Chicago author-date. `make docx` converts the current draft to `build/<venue>.docx`,
+which is useful for checking the conversion.
+
+When co-authors send back an edited `.docx`, merge their changes into `sections/` by hand. The
+Word file is a copy for reading, not a source.
 
 ### 9. Collect feedback
 
@@ -323,6 +343,7 @@ Run inside a paper's folder:
 | `make` | Build the draft: `build/<venue>.pdf` |
 | `make VENUE=x` | Build venue `x` this once |
 | `make watch` | Rebuild on every save |
+| `make docx` | Convert the draft to Word: `build/<venue>.docx` |
 | `make round` | Freeze, commit and tag the next round |
 | `make round LABEL=submitted` | The same, with a label in the round's name |
 | `make diff FROM=v03` | Changes from round 3 to the current draft: `build/diff-v03-draft.pdf` |
@@ -352,6 +373,60 @@ Rounds can be written `3`, `v03` or `v03-jama`.
 - `make round` commits only the paper's folder. Commit pipeline code and `reports/` changes
   as usual. If figures or tables had uncommitted changes, `ROUND.md` says so, and the copies in
   the round's `source/` are the record.
+
+## Keeping manuscripts out of the project's repository
+
+`make round` commits to whichever git repository the paper's folder is in. By default that's the
+project's repository. To keep manuscripts out of it, for example because the analysis repository
+is shared and the drafts shouldn't be, give the papers a repository of their own:
+
+```bash
+cd reports/papers
+git init
+git add -A && git commit -m "Start papers repository"
+```
+
+and add `reports/papers/` to the project's `.gitignore`, so the project repository ignores the
+whole folder. Rounds are then committed and tagged in the papers repository. Push it to a private
+remote if you want a backup; otherwise it exists only on this machine.
+
+The papers still record which analysis code made their figures. Each round's `ROUND.md` has an
+**Analysis code** line with the project repository's commit (`git log -1`) and whether the code
+had uncommitted changes. So the paper points to the code, and the code repository contains nothing
+of the paper.
+
+## Figures made on another machine
+
+If the pipeline runs elsewhere (a cluster, say) and only its outputs are copied here, there's no
+project repository on this machine to ask for the commit. Have the copying script write it to
+`reports/CODE_VERSION`, one line, and rounds will use that:
+
+```bash
+# after the rsync of reports/figures/ etc.
+ssh cluster 'cd path/to/project && echo "commit $(git log -1 --format="%h (%cs)")$(git status --porcelain --untracked-files=no -- . | grep -q . && echo ", with uncommitted changes")"' > CODE_VERSION
+```
+
+Run it from `reports/`, as the copy is. A project repository on this machine, if there is one,
+takes precedence over the file.
+
+## Other folders: tables, styles, a bibliography elsewhere
+
+`latexmkrc` lists the folders LaTeX searches, and `make round` reads the same list, so changing
+it is all it takes:
+
+```perl
+# generated tables kept in reports/supplement/ instead of reports/tables/
+ensure_path('TEXINPUTS', './styles', '../../figures', '../../supplement');
+# a reference manager's export outside the project (biblatex/biber or BibTeX)
+ensure_path('BIBINPUTS', "$ENV{HOME}/Zotero/export");
+```
+
+Paths are relative to the paper's folder; use double quotes for `$ENV{HOME}`. Files in these
+folders are named by their path inside the folder, as in step 4.
+
+With biblatex, a round's `source/` gets a `.bib` holding only the entries the paper cites,
+extracted by biber under the bibliography's own name (`zotero.bib`, say), so a whole library
+doesn't end up in every round.
 
 ## Editor setup (VS Code or Positron)
 
@@ -415,6 +490,15 @@ The next `make round` reuses the number.
 constructs, such as complex tables or unusual macros. The round itself is fine. Send `paper.pdf`
 alone, or try `make diff` between other rounds.
 
-**biblatex.** BibTeX with natbib is the tested setup. For a venue using biblatex/biber,
-`make round` copies the `.bib` files and `.bbl` into `source/` so it can compile there, but that
-path hasn't been tested yet.
+**biblatex: every citation undefined.** biber didn't find the `.bib`. Check the path in
+`latexmkrc`'s `BIBINPUTS` and look for `ERROR` in `build/<venue>.blg`.
+
+**biber: `extracting arm64 binary with lipo failed`.** TeX Live 2026's universal `biber` calls
+`lipo -extract_family`, which newer macOS versions don't accept. Extract the Apple Silicon binary
+once, to a folder that comes before TeX Live on your `PATH`:
+
+```bash
+lipo -thin arm64 /Library/TeX/texbin/biber -output ~/.local/bin/biber
+```
+
+Repeat after a TeX Live update replaces biber.

@@ -10,10 +10,12 @@ The manual is reports/papers/README.md. Each paper's Makefile wraps these comman
                                            freeze the next round into rounds/ and commit it
   paper diff <from> [<to>] [--venue V]     mark up the changes between two rounds, or between
                                            a round and the current draft
+  paper docx [venue]                       convert the current draft to build/<venue>.docx
   paper rounds                             list the rounds
 
 Every command except `new` runs in a paper directory (reports/papers/<slug>/).
-Uses only the Python standard library, plus latexmk, latexpand and latexdiff from TeX Live.
+Uses only the Python standard library, plus latexmk, latexpand and latexdiff from TeX Live,
+biber for biblatex papers, and pandoc (optional) for Word versions.
 """
 
 from __future__ import annotations
@@ -31,9 +33,8 @@ from pathlib import Path
 PAPERS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = PAPERS_DIR.parent.parent
 TEMPLATE_DIR = PAPERS_DIR / "_template"
-# Where LaTeX finds figures and tables; keep in step with _template/latexmkrc.
-FIGURES_DIR = PROJECT_ROOT / "reports" / "figures"
-TABLES_DIR = PROJECT_ROOT / "reports" / "tables"
+# Written by whatever copies figures and tables from the machine that made them; see README.
+CODE_VERSION_FILE = PROJECT_ROOT / "reports" / "CODE_VERSION"
 SEARCH_ENV_VARS = ("TEXINPUTS", "BSTINPUTS", "BIBINPUTS")
 ROUND_RE = re.compile(r"^v(\d+)-")
 LATEXMK = ["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error", "-file-line-error"]
@@ -74,6 +75,25 @@ def resolve_venue(paper: Path, venue: str | None) -> str:
     if len(venues) == 1:
         return venues[0]
     die(f"several venues ({', '.join(venues)}); name one, or set VENUE in the paper's Makefile")
+
+
+def search_paths(paper: Path) -> dict[str, list[Path]]:
+    """The directories latexmkrc adds with ensure_path('TEXINPUTS', ...) and the like.
+
+    Single- or double-quoted paths, relative to the paper; "$ENV{HOME}" is expanded.
+    """
+    text = "\n".join(
+        line
+        for line in (paper / "latexmkrc").read_text().splitlines()
+        if not line.lstrip().startswith("#")
+    )
+    paths: dict[str, list[Path]] = {}
+    for var, args in re.findall(r"ensure_path\(\s*['\"](\w+)['\"]\s*,(.*?)\)\s*;", text, re.S):
+        for single, double in re.findall(r"'([^']*)'|\"([^\"]*)\"", args):
+            value = single or double.replace("$ENV{HOME}", str(Path.home()))
+            value = os.path.expanduser(value.rstrip("/") or "/")
+            paths.setdefault(var, []).append((paper / value).resolve())
+    return paths
 
 
 # --- building -------------------------------------------------------------------------------
@@ -121,8 +141,8 @@ def clean_env() -> dict:
 # --- freezing -------------------------------------------------------------------------------
 
 
-def recorded_inputs(paper: Path, venue: str) -> list[Path]:
-    """Files inside the project that the last build read, from latexmk's .fls record."""
+def recorded_inputs(paper: Path, venue: str, roots: list[Path]) -> list[Path]:
+    """Files in the project or a search directory that the last build read (latexmk's .fls)."""
     fls = paper / "build" / f"{venue}.fls"
     if not fls.is_file():
         die(f"{fls} is missing; latexmkrc must set $recorder = 1")
@@ -134,27 +154,68 @@ def recorded_inputs(paper: Path, venue: str) -> list[Path]:
         elif line.startswith("INPUT "):
             path = Path(line[6:])
             path = (path if path.is_absolute() else pwd / path).resolve()
-            if path.is_relative_to(PROJECT_ROOT) and path not in inputs:
+            local = any(path.is_relative_to(root) for root in [PROJECT_ROOT, *roots])
+            if local and path not in inputs:
                 inputs.append(path)
     return inputs
 
 
-def frozen_name(paper: Path, path: Path) -> Path | None:
-    """Where an input goes in a frozen source/, or None if it isn't copied."""
+def frozen_name(paper: Path, path: Path, roots: list[Path]) -> Path | None:
+    """Where an input goes in a frozen source/, or None if it isn't copied.
+
+    roots are latexmkrc's TEXINPUTS directories, in order.
+    """
     if path.is_relative_to(paper / "build"):
         return None
-    if (
-        path.suffix == ".tex"
-        and path.is_relative_to(paper)
-        and not path.is_relative_to(paper / "styles")
-    ):
+    in_root = any(path.is_relative_to(root) for root in roots)
+    if path.suffix == ".tex" and path.is_relative_to(paper) and not in_root:
         return None  # sections/ and venues/: latexpand inlines them
     # The name LaTeX looked it up by: relative to the search directory it was found in.
-    for root in (paper / "styles", FIGURES_DIR, TABLES_DIR, paper):
+    for root in [*roots, paper]:
         if path.is_relative_to(root):
             return path.relative_to(root)
-    warn(f"{path} is outside the paper, reports/figures and reports/tables; not copied")
+    warn(f"{path} is outside the paper and latexmkrc's TEXINPUTS; not copied")
     return None
+
+
+def write_cited_bib(paper: Path, venue: str, dest: Path, paths: dict[str, list[Path]]) -> None:
+    """For biblatex: write only the cited entries, under the bibliography's own file name.
+
+    A whole reference-manager library would make every round large; biber extracts the cited
+    entries from the build's .bcf, finding the .bib files the way the build did (BIBINPUTS).
+    """
+    bcf = paper / "build" / f"{venue}.bcf"
+    pattern = r"<bcf:datasource[^>]*type=\"file\"[^>]*>([^<]+)</bcf:datasource>"
+    names = list(dict.fromkeys(Path(n).name for n in re.findall(pattern, bcf.read_text())))
+    if not names:
+        return
+    require_tools("biber")
+    env = dict(os.environ)
+    if paths.get("BIBINPUTS"):
+        extra = os.pathsep.join(str(p) for p in paths["BIBINPUTS"])
+        env["BIBINPUTS"] = extra + os.pathsep + env.get("BIBINPUTS", "")
+    with tempfile.TemporaryDirectory() as tmp:
+        result = subprocess.run(
+            [
+                "biber",
+                "--output-format=bibtex",
+                f"--output-file={dest / names[0]}",
+                f"--logfile={Path(tmp) / 'biber'}",
+                "--input-directory",
+                str(paper / "build"),
+                str(bcf),
+            ],
+            cwd=paper,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+    if result.returncode != 0:
+        errors = [line for line in result.stdout.splitlines() if "ERROR" in line]
+        die("biber couldn't extract the cited references:\n" + "\n".join(errors[:10]))
+    for name in names[1:]:  # every entry is in the first file; the others just need to exist
+        (dest / name).write_text("")
 
 
 def latexpand(cwd: Path, main: Path, bbl: Path | None = None) -> str:
@@ -176,11 +237,13 @@ def freeze(paper: Path, venue: str, dest: Path) -> tuple[list[tuple[Path, Path]]
     """
     warnings = build(paper, venue)
     dest.mkdir(parents=True)
+    paths = search_paths(paper)
+    roots = paths.get("TEXINPUTS", [])
 
     copied: list[tuple[Path, Path]] = []
     seen: dict[Path, Path] = {}
-    for path in recorded_inputs(paper, venue):
-        name = frozen_name(paper, path)
+    for path in recorded_inputs(paper, venue, roots):
+        name = frozen_name(paper, path, roots)
         if name is None:
             continue
         if name in seen and seen[name] != path:
@@ -190,12 +253,12 @@ def freeze(paper: Path, venue: str, dest: Path) -> tuple[list[tuple[Path, Path]]
         shutil.copy2(path, dest / name)
         copied.append((path, name))
 
-    # biblatex reads <jobname>.bbl and needs the .bib files; BibTeX's .bbl is inlined instead.
+    # biblatex reads <jobname>.bbl and runs biber on the .bib files, so source/ gets both (the
+    # .bib cut down to the cited entries); BibTeX's .bbl is inlined into main.tex instead.
     bbl = paper / "build" / f"{venue}.bbl"
     biblatex = (paper / "build" / f"{venue}.bcf").exists()
     if biblatex:
-        for bib in paper.glob("*.bib"):
-            shutil.copy2(bib, dest / bib.name)
+        write_cited_bib(paper, venue, dest, paths)
         if bbl.exists():
             shutil.copy2(bbl, dest / "main.bbl")
 
@@ -238,6 +301,40 @@ def changed_inputs(old: Path, new: Path) -> list[str]:
         elif comparable_bytes(before) != comparable_bytes(path):
             changed.append(f"`{name}`")
     return changed
+
+
+# --- Word ---------------------------------------------------------------------------------
+
+
+def make_docx(source: Path, paper: Path, docx: Path) -> bool:
+    """Convert a frozen source/ to Word with pandoc, for co-authors who don't use LaTeX.
+
+    Pandoc reads LaTeX only approximately: text, figures, tables, citations and the number
+    macros come through; journal layout doesn't. A .csl file in the paper sets the citation
+    style (default: Chicago author-date).
+    """
+    if not shutil.which("pandoc"):
+        warn("pandoc isn't installed, so there is no Word version")
+        return False
+    text = with_numbers_expanded(source)
+    # BibTeX's references are inlined in main.tex; pandoc makes its own list with --citeproc.
+    text = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", "", text, flags=re.S)
+    dirs = ["."]
+    for group in re.findall(r"\\graphicspath\{((?:\{[^{}]*\})+)\}", text):
+        dirs += [d.rstrip("/") or "." for d in re.findall(r"\{([^{}]*)\}", group)]
+    bibs = sorted(source.glob("*.bib")) or sorted(paper.glob("*.bib"))
+    csls = sorted(paper.glob("*.csl"))
+    cmd = ["pandoc", "-f", "latex", "-t", "docx", "--standalone", "-o", str(docx)]
+    cmd.append("--resource-path=" + os.pathsep.join(dict.fromkeys(dirs)))
+    if bibs:
+        cmd += ["--citeproc"] + [f"--bibliography={bib}" for bib in bibs]
+    if csls:
+        cmd.append(f"--csl={csls[0]}")
+    result = subprocess.run(cmd, cwd=source, input=text, capture_output=True, text=True)
+    if result.returncode != 0:
+        warn(f"pandoc failed, so there is no Word version:\n{result.stderr[-1500:]}")
+        return False
+    return True
 
 
 # --- diffs ----------------------------------------------------------------------------------
@@ -320,17 +417,44 @@ def find_round(paper: Path, ref: str) -> Path:
     die(f"no round {ref!r} (see `make rounds`)")
 
 
-def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["git", *args], cwd=PROJECT_ROOT, capture_output=True, text=True, check=check
-    )
+def git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=check)
 
 
-def in_git_repo() -> bool:
+def in_git_repo(path: Path) -> bool:
     return (
         shutil.which("git") is not None
-        and git("rev-parse", "--git-dir", check=False).returncode == 0
+        and git(path, "rev-parse", "--git-dir", check=False).returncode == 0
     )
+
+
+def code_version() -> str:
+    """Which version of the analysis code made the figures and tables, for ROUND.md.
+
+    The project's own git repository if it has one (papers may be in it or in a separate
+    repository inside it); otherwise reports/CODE_VERSION, for projects whose outputs are
+    copied from another machine.
+    """
+    if in_git_repo(PROJECT_ROOT):
+        head = git(PROJECT_ROOT, "log", "-1", "--format=%h (%cs)", check=False).stdout.strip()
+        if head:
+            dirty = git(
+                PROJECT_ROOT,
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--",
+                ".",
+                ":(exclude)reports",
+                check=False,
+            ).stdout.strip()
+            return f"commit {head}" + (", with uncommitted changes" if dirty else "")
+        if not CODE_VERSION_FILE.is_file():
+            return "unknown (the project's git repository has no commits yet)"
+    if CODE_VERSION_FILE.is_file():
+        lines = CODE_VERSION_FILE.read_text().strip().splitlines()
+        return f"{lines[0] if lines else 'empty'} (from reports/CODE_VERSION)"
+    return "unknown (no git repository for the project, and no reports/CODE_VERSION)"
 
 
 def round_notes(
@@ -341,6 +465,7 @@ def round_notes(
     tag: str | None,
     previous: Path | None,
     has_diff: bool,
+    has_docx: bool,
     changed: list[str],
     copied: list[tuple[Path, Path]],
     warnings: list[str],
@@ -354,14 +479,11 @@ def round_notes(
         lines.append(f"- Previous round: {previous.name}; `diff.pdf` marks the changes since then")
     else:
         lines.append(f"- Previous round: {previous.name}; making `diff.pdf` failed")
+    if has_docx:
+        lines.append("- `paper.docx`: a Word conversion of the same source, for Word users")
+    lines.append(f"- Analysis code: {code_version()}")
     if tag:
         lines.append(f"- Git tag: `{tag}` (the commit that holds this round and its source)")
-        dirty = git("status", "--porcelain", "--", "reports/figures", "reports/tables").stdout
-        if dirty.strip():
-            lines.append(
-                "- reports/figures or reports/tables had uncommitted changes; "
-                "the copies in `source/` are the record"
-            )
     lines += ["", "## Sent to", "", "- ", "", "## Notes", "", ""]
     if warnings:
         lines += ["## Build warnings", ""] + [f"- {w}" for w in warnings] + [""]
@@ -395,9 +517,12 @@ def cmd_round(args: argparse.Namespace) -> None:
     name = f"v{number:02d}-{venue}" + (f"-{label}" if label else "")
     target = paper / "rounds" / name
 
-    commit = not args.no_commit and in_git_repo()
+    commit = not args.no_commit and in_git_repo(paper)
+    if not args.no_commit and not commit:
+        warn("the paper isn't in a git repository, so the round won't be committed")
     tag = f"paper/{paper.name}/v{number:02d}" if commit else None
-    if tag and git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
+    exists = tag and git(paper, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False)
+    if exists and exists.returncode == 0:
         die(f"git tag {tag} already exists; delete it (git tag -d {tag}) or renumber")
 
     print(f"Freezing round {name} ...")
@@ -406,6 +531,7 @@ def cmd_round(args: argparse.Namespace) -> None:
         stage = Path(tmp) / name
         copied, warnings = freeze(paper, venue, stage / "source")
         compile_source(stage / "source", stage / "paper.pdf")
+        has_docx = make_docx(stage / "source", paper, stage / "paper.docx")
         has_diff = False
         changed: list[str] = []
         if previous:
@@ -414,7 +540,17 @@ def cmd_round(args: argparse.Namespace) -> None:
         (stage / "feedback").mkdir()
         (stage / "feedback" / ".gitkeep").touch()
         notes = round_notes(
-            paper, name, venue, label, tag, previous, has_diff, changed, copied, warnings
+            paper,
+            name,
+            venue,
+            label,
+            tag,
+            previous,
+            has_diff,
+            has_docx,
+            changed,
+            copied,
+            warnings,
         )
         (stage / "ROUND.md").write_text(notes)
         target.parent.mkdir(exist_ok=True)
@@ -423,6 +559,8 @@ def cmd_round(args: argparse.Namespace) -> None:
     rel = target.relative_to(PROJECT_ROOT)
     print(f"\nRound {name} is in {rel}/")
     print("  paper.pdf   the version to send")
+    if has_docx:
+        print("  paper.docx  the same, converted to Word")
     if has_diff:
         print(f"  diff.pdf    changes since {previous.name}")
     print("  ROUND.md    fill in 'Sent to' and notes")
@@ -436,16 +574,17 @@ def cmd_round(args: argparse.Namespace) -> None:
         warn(w)
 
     if commit:
-        git("add", "-A", "--", str(paper))
+        git(paper, "add", "-A", "--", ".")
         message = f"{paper.name}: round {name}"
-        result = git("commit", "-m", message, "--", str(paper), check=False)
+        result = git(paper, "commit", "-m", message, "--", ".", check=False)
         if result.returncode != 0:
             print(result.stdout + result.stderr, file=sys.stderr)
             die(
                 "the round is saved but not committed. Fix the problem above, then run:\n"
-                f'  git add -A {paper} && git commit -m "{message}" -- {paper} && git tag {tag}'
+                f"  cd {paper}\n"
+                f'  git add -A . && git commit -m "{message}" -- . && git tag {tag}'
             )
-        git("tag", tag)
+        git(paper, "tag", tag)
         print(f"\nCommitted and tagged {tag}.")
 
 
@@ -486,6 +625,19 @@ def cmd_diff(args: argparse.Namespace) -> None:
         if not make_diff(old / "source", new, pdf):
             sys.exit(1)
     print(pdf.relative_to(paper))
+
+
+def cmd_docx(args: argparse.Namespace) -> None:
+    require_tools("latexmk", "latexpand", "pandoc")
+    paper = paper_dir()
+    venue = resolve_venue(paper, args.venue)
+    (paper / "build").mkdir(exist_ok=True)
+    docx = paper / "build" / f"{venue}.docx"
+    with tempfile.TemporaryDirectory(dir=paper / "build") as tmp:
+        freeze(paper, venue, Path(tmp) / "source")
+        if not make_docx(Path(tmp) / "source", paper, docx):
+            sys.exit(1)
+    print(docx.relative_to(paper))
 
 
 def cmd_rounds(args: argparse.Namespace) -> None:
@@ -534,6 +686,7 @@ def main() -> None:
     for name, func, text in [
         ("build", cmd_build, "build the current draft"),
         ("watch", cmd_watch, "rebuild the draft on every save"),
+        ("docx", cmd_docx, "convert the current draft to Word"),
     ]:
         p = sub.add_parser(name, help=text)
         p.add_argument("venue", nargs="?")

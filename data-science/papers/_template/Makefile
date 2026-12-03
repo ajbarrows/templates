@@ -27,6 +27,11 @@ diff:
 	@test -n "$(FROM)" || { echo "Usage: make diff FROM=<round> [TO=<round>]" >&2; exit 1; }
 	@$(PAPER) diff $(FROM) $(TO) --venue $(VENUE)
 
+## make docx        : convert the draft to Word: build/<venue>.docx (needs pandoc)
+.PHONY: docx
+docx:
+	@$(PAPER) docx $(VENUE)
+
 ## make rounds      : list the rounds
 .PHONY: rounds
 rounds:
