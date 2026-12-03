@@ -5,6 +5,11 @@
 # Journal class and style files (.cls, .sty, .bst) go in styles/.
 ensure_path('TEXINPUTS', './styles', '../../figures', '../../tables');
 ensure_path('BSTINPUTS', './styles');
+# A bibliography outside this folder (a Zotero export, say): uncomment both lines and set the
+# folder. ensure_path tells biber/bibtex; @BIBINPUTS tells latexmk, which otherwise decides the
+# .bib is missing and silently skips the bibliography.
+# ensure_path('BIBINPUTS', "$ENV{HOME}");
+# push @BIBINPUTS, "$ENV{HOME}";
 $pdf_mode = 1;
 set_tex_cmds('-synctex=1 %O %S');   # editors jump between the PDF and the source
 $out_dir = 'build';
